@@ -1,19 +1,25 @@
 <div align="center">
 
-<img src="docs/banner.svg" alt="noevx" width="100%"/>
+<img src="docs/banner.png" alt="noevx" width="100%"/>
 
-**Pemutar musik bergaya Liquid Glass dengan real backdrop blur, animasi springy, dan katalog YouTube Music.**
+**Pemutar musik Android dengan tampilan Liquid Glass dan katalog YouTube Music.**
 
-Gratis, tanpa iklan. noevx masih beta dan akan selalu beta.
+*Masih dalam tahap beta. Laporan bug sangat membantu.*
 
-[![Versi](https://img.shields.io/badge/versi-1.12.2--beta-57C9C0?style=flat-square)](https://noevx.noenu.my.id)
-[![Platform](https://img.shields.io/badge/platform-Android-57C9C0?style=flat-square)](https://noevx.noenu.my.id)
-[![Lisensi](https://img.shields.io/badge/lisensi-GPL--3.0-57C9C0?style=flat-square)](LICENSE)
-[![Fork](https://img.shields.io/badge/fork-BitChord-57C9C0?style=flat-square)](https://github.com/kushagrasinghx/BitChord)
-
-[**Unduh APK**](https://noevx.noenu.my.id) · [**Situs noevx**](https://noevx.noenu.my.id)
+<p>
+<a href="https://noevx.noenu.my.id"><img height="24" src="https://img.shields.io/badge/release-1.12.2--beta-57C9C0?style=flat-square" alt="Release"></a>
+<a href="LICENSE"><img height="24" src="https://img.shields.io/badge/license-GPL--3.0-57C9C0?style=flat-square" alt="License"></a>
+<br>
+<a href="https://noevx.noenu.my.id"><img height="24" src="https://img.shields.io/badge/website-noevx.noenu.my.id-57C9C0?style=flat-square" alt="Website"></a>
+<br>
+<a href="https://github.com/adinugz/noevx/issues/new"><img height="24" src="https://img.shields.io/badge/report_a_bug-GitHub-57C9C0?style=flat-square" alt="Report a bug"></a>
+<a href="https://noevx.noenu.my.id/feedback"><img height="24" src="https://img.shields.io/badge/report_a_bug-web-57C9C0?style=flat-square" alt="Report a bug"></a>
+</p>
 
 </div>
+
+> [!IMPORTANT]
+> noevx tidak berafiliasi dengan YouTube atau Google. Gunakan dengan risiko sendiri.
 
 ---
 
@@ -21,37 +27,31 @@ Gratis, tanpa iklan. noevx masih beta dan akan selalu beta.
 
 | | |
 |---|---|
-| **Katalog YouTube Music** | Cari, jelajahi, dan putar lagu, album, artis, playlist, dan video. |
-| **Podcast** | Katalog podcast YouTube dengan cadangan RSS, lanjut dengar, dan pengatur kecepatan. |
-| **Dengar Bareng** | Dengarkan lagu yang sama bareng teman dalam satu party. |
-| **Lirik** | Lirik tersinkron yang bisa dibagikan, plus romanisasi dan terjemahan. |
-| **Wrapped** | Rangkuman kebiasaan dengarmu. |
-| **Gaya Aplikasi** | Glass, Frost, atau Solid, dengan efek kaca yang bisa disesuaikan. |
-| **Ekualiser bawaan** | Atur suara langsung dari aplikasi. |
-| **Latar belakang & offline** | Putar di latar belakang, unduhan offline, dan pustaka lokal. |
+| **Katalog YouTube Music** | Cari dan putar lagu, album, artis, playlist, serta video. |
+| **Podcast** | Podcast YouTube dan RSS, dengan lanjut dengar dan kontrol kecepatan. |
+| **Dengar Bareng** | Dengarkan lagu yang sama bersama teman. |
+| **Lirik** | Lirik sinkron yang dapat dibagikan, lengkap dengan romanisasi dan terjemahan. |
+| **Wrapped** | Ringkasan kebiasaan mendengarkan Anda. |
+| **Gaya Aplikasi** | Pilihan tampilan Glass, Frost, dan Solid yang dapat disesuaikan. |
+| **Ekualiser bawaan** | Pengaturan suara langsung di aplikasi. |
+| **Latar belakang & offline** | Pemutaran di latar belakang, unduhan offline, dan pustaka lokal. |
 
-Akun Google opsional: katalog dan putar lagu jalan tanpa akun, sedangkan Dengar Bareng dan fitur akun lainnya perlu masuk.
+Akun Google tidak wajib. Dengar Bareng dan fitur akun lainnya memerlukan login.
 
 ## Unduh
 
-APK rilis tersedia lewat [situs noevx](https://noevx.noenu.my.id). Unduhan lewat GitHub Releases menyusul.
+Unduh APK terbaru melalui [situs noevx](https://noevx.noenu.my.id). Rilis melalui GitHub akan menyusul.
 
-## Source
+## Kode sumber
 
-Repo ini berisi modul Android inti noevx (`app`, `shared`, `sharedUi`) beserta konfigurasi build-nya, pada versi **1.12.2-beta**.
+Kode sumber noevx ada di repositori ini. Beberapa aset tidak disertakan, jadi APK hasil build sendiri bisa berbeda dari rilis resmi. [docs/ASSETS-HELD.md](docs/ASSETS-HELD.md)
 
-Sebagian aset biner (font, gambar, native library, dan Gradle wrapper jar) tidak ikut dalam snapshot teks ini; daftarnya dicatat di [docs/ASSETS-HELD.md](docs/ASSETS-HELD.md). Kunci penandatanganan rilis juga tidak disertakan. Karena itu, clone repo ini belum bisa langsung dibangun menjadi APK yang sama persis dengan rilis resminya.
+## Lisensi
 
-Folder `backend`, `tv`, dan `wearos` adalah warisan upstream dan tidak dipakai aplikasi noevx di HP.
+noevx berlisensi **GPL-3.0**. Lihat berkas [LICENSE](LICENSE) untuk keterangan lengkap.
 
-## Lisensi & kredit
+- **Karya turunan:** dimodifikasi dari [BitChord](https://github.com/kushagrasinghx/BitChord). Perubahan noevx © 2026 noenu dan kontributor.
+- **Copyleft:** bebas dipakai, dipelajari, dibagikan, dan dimodifikasi di bawah GPL-3.0, dengan kredit tetap dicantumkan dan kode sumber dibagikan dengan lisensi yang sama.
+- **Tanpa garansi:** disediakan apa adanya, tanpa garansi dalam bentuk apa pun.
 
-noevx berlisensi [GPL-3.0](LICENSE), mengikuti garis keturunannya: Metrolist → BitChord → noevx.
-
-Terima kasih kepada proyek [BitChord](https://github.com/kushagrasinghx/BitChord) oleh kushagrasinghx sebagai basis noevx, dan [Metrolist](https://github.com/metrolistgroup/metrolist) sebagai pendahulunya.
-
-<div align="center">
-
-noevx tidak berafiliasi dengan, didukung oleh, atau terhubung dengan YouTube maupun Google.
-
-</div>
+Terima kasih kepada [Metrolist](https://github.com/metrolistgroup/metrolist), [Mochy Music](https://github.com/realidkroo/Mochy-Music), [Convx](https://github.com/cosmictaserdev-creator/Convx), [Dial](https://github.com/shteeeb/Dial), [InnerTubeX](https://github.com/MetrolistGroup/innertubex), [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass), [Monochrome](https://github.com/monochrome-music/monochrome), [LRCLIB](https://lrclib.net), [Glyphmind](https://github.com/nyxiereal/glyphmind), [JadOO DSP](https://github.com/rudrakshchatterjee3-creator/Jadoo-DSP), dan [Haze](https://github.com/chrisbanes/haze), serta para pengembang lain yang karyanya membantu proyek ini.

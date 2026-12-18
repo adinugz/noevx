@@ -1,0 +1,29 @@
+noevx
+Copyright 2026 noenu and contributors
+
+noevx is licensed under the GNU General Public License v3.0.
+See the LICENSE file for the full text.
+
+This product includes software developed by others:
+
+- BitChord (https://github.com/kushagrasinghx/BitChord), GPL-3.0.
+  noevx is a modified derivative of BitChord.
+- Metrolist (https://github.com/metrolistgroup/metrolist), GPL-3.0.
+- Mochy Music (https://github.com/realidkroo/Mochy-Music), GPL-3.0.
+  Home recommendations adapted from Mochy Music.
+- Convx (https://github.com/cosmictaserdev-creator/Convx), GPL-3.0.
+- Dial (https://github.com/shteeeb/Dial), GPL-3.0.
+- InnerTubeX (https://github.com/MetrolistGroup/innertubex), GPL-3.0.
+- AndroidLiquidGlass (https://github.com/Kyant0/AndroidLiquidGlass), Apache-2.0.
+- Monochrome (https://github.com/monochrome-music/monochrome).
+  Lossless FLAC source service.
+- LRCLIB (https://lrclib.net). Synchronized lyrics service.
+- Glyphmind (https://github.com/nyxiereal/glyphmind), GPL-3.0.
+  Lyrics romanization.
+- JadOO DSP (https://github.com/rudrakshchatterjee3-creator/Jadoo-DSP), GPL-3.0.
+  Equalizer engine.
+- Haze (https://github.com/chrisbanes/haze), Apache-2.0.
+  Backdrop blur.
+
+All trademarks and service names belong to their respective owners.
+noevx is not affiliated with YouTube or Google.
