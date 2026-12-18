@@ -1,6 +1,6 @@
 <div align="center">
 
-<img height="28" src="docs/banner.png" alt="noevx" width="100%"/>
+![noevx](docs/banner.png)
 
 **Pemutar musik Android dengan tampilan Liquid Glass dan katalog YouTube Music.**
 
