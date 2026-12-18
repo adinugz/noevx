@@ -27,8 +27,6 @@ kotlin {
         val jvmSharedMain by creating {
             dependsOn(commonMain.get())
             dependencies {
-                // Compile-only: the two applications supply the runtime artifact themselves.
-                compileOnly("com.microsoft.onnxruntime:onnxruntime:1.20.0")
                 // The network stack the lyrics providers and the YouTube Music
                 // client run on, at the phone's versions — both applications
                 // now call the same code, so they resolve the same libraries.
@@ -40,10 +38,14 @@ kotlin {
                 api("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
                 api("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
                 api("org.jsoup:jsoup:1.22.2")
+                // On-device romanization (Glyphmind 0.1.0, GPL-3.0 — same
+                // license as this project). Hybrid with the Google endpoint
+                // in LyricsTranslation.romanize; see GlyphmindRomanizer.
+                api("com.github.nyxiereal.glyphmind:glyphmind-jvm:0.1.0")
                 // YouTube stream resolution, as the phone does it: InnerTubeX's
                 // client catalog and cipher tiers, NewPipe as the fallback. NewPipe
                 // is compile-only because the phone ships a trimmed jar of it.
-                api("com.github.MetrolistGroup.innertubex:innertubex:v0.14.0")
+                api("com.github.MetrolistGroup.innertubex:innertubex:v0.13.2")
                 compileOnly("com.github.TeamNewPipe:NewPipeExtractor:v0.26.3")
             }
         }
@@ -64,12 +66,6 @@ kotlin {
 }
 
 android {
-    namespace = "com.music.bitchord.shared"
+    namespace = "com.music.noevx.shared"
     compileSdk = 36
-    // Without a minSdk the library's manifest has no <uses-sdk>, which the
-    // manifest merger reads as targetSdk < 4 and answers by granting every app
-    // that depends on it READ_PHONE_STATE — a permission nothing here uses.
-    defaultConfig {
-        minSdk = 26
-    }
 }

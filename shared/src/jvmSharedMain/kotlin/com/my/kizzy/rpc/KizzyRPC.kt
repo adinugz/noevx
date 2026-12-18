@@ -18,9 +18,7 @@ import com.my.kizzy.gateway.entities.presence.Assets
 import com.my.kizzy.gateway.entities.presence.Metadata
 import com.my.kizzy.gateway.entities.presence.Presence
 import com.my.kizzy.gateway.entities.presence.Timestamps
-import com.music.bitchord.data.Http
 import io.ktor.client.HttpClient
-import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
@@ -41,9 +39,7 @@ open class KizzyRPC(
     private val superPropertiesBase64: String? = null,
 ) {
     private val discordWebSocket = DiscordWebSocket(token, os, browser, device)
-    private val discordApiClient = HttpClient(OkHttp) {
-        engine { preconfigured = Http.transportClient }
-    }
+    private val discordApiClient = HttpClient()
 
     fun closeRPC() {
         discordWebSocket.close()
@@ -169,9 +165,7 @@ open class KizzyRPC(
             userAgent: String = "Discord-Android/314013;RNA",
             superPropertiesBase64: String? = null,
         ): Result<UserInfo> = runCatching {
-            val client = HttpClient(OkHttp) {
-                engine { preconfigured = Http.transportClient }
-            }
+            val client = HttpClient()
             val response = client.get("https://discord.com/api/v9/users/@me") {
                 header("Authorization", token)
                 header("User-Agent", userAgent)

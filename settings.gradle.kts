@@ -1,8 +1,6 @@
 pluginManagement {
     repositories {
         google()
-        // Maven Central rate-limits CI runners (HTTP 429), so CI asks Google's mirror of it first.
-        if (System.getenv("CI") != null) maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -11,15 +9,13 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         google()
-        // See pluginManagement above.
-        if (System.getenv("CI") != null) maven("https://maven-central.storage-download.googleapis.com/maven2/")
         mavenCentral()
         // NewPipeExtractor is published via JitPack.
         maven("https://jitpack.io")
     }
 }
 
-rootProject.name = "BitChord"
+rootProject.name = "noevx"
 include(":shared")
 include(":sharedUi")
 
@@ -39,8 +35,6 @@ val androidSdk: String? = file("local.properties")
 
 if (androidSdk != null && file(androidSdk).isDirectory) {
     include(":app")
-    include(":tv")
-    include(":wearos")
 } else {
     logger.lifecycle("No Android SDK found — building the desktop targets only.")
 }
