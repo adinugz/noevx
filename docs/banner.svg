@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360">
+  <rect width="1200" height="360" fill="#000000"/>
+  <g fill="#57C9C0" opacity="0.35">
+    <circle cx="90" cy="70" r="3"/><circle cx="150" cy="70" r="3"/><circle cx="210" cy="70" r="3"/><circle cx="270" cy="70" r="3"/>
+    <circle cx="90" cy="110" r="3"/><circle cx="150" cy="110" r="3"/><circle cx="210" cy="110" r="3"/><circle cx="270" cy="110" r="3"/>
+    <circle cx="930" cy="250" r="3"/><circle cx="990" cy="250" r="3"/><circle cx="1050" cy="250" r="3"/><circle cx="1110" cy="250" r="3"/>
+    <circle cx="930" cy="290" r="3"/><circle cx="990" cy="290" r="3"/><circle cx="1050" cy="290" r="3"/><circle cx="1110" cy="290" r="3"/>
+  </g>
+  <path d="M0 300 Q 150 250 300 300 T 600 300 T 900 300 T 1200 300" fill="none" stroke="#57C9C0" stroke-width="3"/>
+  <text x="600" y="185" text-anchor="middle" font-family="Verdana, Geneva, sans-serif" font-size="120" font-weight="700" fill="#ffffff">noevx<tspan fill="#57C9C0">.</tspan></text>
+  <text x="600" y="235" text-anchor="middle" font-family="Verdana, Geneva, sans-serif" font-size="26" letter-spacing="6" fill="#9db8b2">MUSIKMU · GELOMBANGMU</text>
+</svg>
