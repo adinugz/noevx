@@ -166,13 +166,6 @@ fun AndaScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 AndaPill(
-                    icon = SfIcons.Message,
-                    label = stringResource(R.string.chat_title),
-                    badgeCount = unreadChats,
-                    onClick = onOpenChatList,
-                    modifier = Modifier.weight(1f),
-                )
-                AndaPill(
                     icon = SfIcons.Groups,
                     label = stringResource(R.string.listen_together),
                     badgeCount = 0,

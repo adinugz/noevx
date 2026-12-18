@@ -3662,7 +3662,7 @@ private fun NoevxApp(
                             },
                             contentPadding = listPadding,
                             onEditServer = { editingPartyServer = true },
-                            onOpenChat = { chatPeer = it },
+                            onOpenChat = { /* chat pribadi diparkir */ },
                         )
                     } else if (key == "equalizer") {
                         EqualizerScreen(contentPadding = listPadding)
@@ -4651,7 +4651,7 @@ private fun NoevxApp(
                             topSongArtist = andaStats.topSongArtist,
                             unreadChats = unreadChats,
                             onSignIn = { webSession = WebSessionMode.SIGN_IN },
-                            onOpenChatList = { chatListOpen = true },
+                            onOpenChatList = { /* chat pribadi diparkir */ },
                             onOpenListenTogether = { showListenTogether = true },
                             onOpenHistory = {
                                 showHistory = true
@@ -4756,7 +4756,7 @@ private fun NoevxApp(
                     contentPadding = listPadding,
                     onEditSource = { editingSource = it },
                     onChooseSourceQuality = { choosingSourceQuality = it },
-                    onOpenChat = { chatPeer = it },
+                    onOpenChat = { /* chat pribadi diparkir */ },
                     onOpenStory = { replayStory = it },
                     onPlaySong = { song -> playRadio(song, QueueSource(replayLabel, PlaybackSourceType.REPLAY)) },
                     onOpenArtist = { id, name ->
@@ -6314,31 +6314,8 @@ private fun BottomBars(
  */
 @Composable
 private fun rememberUnreadChats(signedIn: Boolean, chatListOpen: Boolean): Int {
-    var unreadChats by remember { mutableIntStateOf(0) }
-    LaunchedEffect(signedIn, chatListOpen) {
-        if (!signedIn) {
-            unreadChats = 0
-            return@LaunchedEffect
-        }
-        while (true) {
-            val chats = runCatching { ChatClient.listChats() }.getOrNull()
-            if (chats != null) {
-                val me = ChatClient.myId()
-                if (chatListOpen) {
-                    chats.maxOfOrNull { it.lastTs }?.let { AppSettings.markChatsSeen(it) }
-                    unreadChats = 0
-                } else {
-                    unreadChats = chats.count { chat ->
-                        chat.lastTs > AppSettings.chatLastSeenTs.value &&
-                            chat.lastMessage != null &&
-                            chat.lastMessage.senderId != me
-                    }
-                }
-            }
-            delay(30_000)
-        }
-    }
-    return unreadChats
+    // Chat pribadi diparkir: jangan polling worker chat.
+    return 0
 }
 
 /** Lonceng notifikasi dengan titik penanda pesan belum dibaca. */

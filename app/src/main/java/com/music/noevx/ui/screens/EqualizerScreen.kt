@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import android.os.Build
@@ -36,7 +37,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.material.icons.rounded.Usb
+import androidx.compose.material.icons.rounded.SettingsInputHdmi
+import androidx.compose.material.icons.rounded.Audiotrack
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.automirrored.rounded.ShowChart
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Warning
@@ -81,6 +92,7 @@ import com.music.noevx.R
 import com.music.noevx.data.settings.AppSettings
 import com.music.noevx.data.settings.EqualizerMode
 import com.music.noevx.playback.AudioOutputStatus
+import com.music.noevx.playback.AudioRouting
 import com.music.noevx.playback.EqLayout
 import com.music.noevx.playback.noequ.EqBands
 import com.music.noevx.playback.EqualizerPreset
@@ -149,6 +161,28 @@ fun EqualizerScreen(
     val noequLoudness by AppSettings.noequLoudness.collectAsStateWithLifecycle()
     val noequLoudnessAmount by AppSettings.noequLoudnessAmount.collectAsStateWithLifecycle()
     val noequLoudnessReference by AppSettings.noequLoudnessReference.collectAsStateWithLifecycle()
+    val noequPreGainDb by AppSettings.noequPreGainDb.collectAsStateWithLifecycle()
+    val noequPostGainDb by AppSettings.noequPostGainDb.collectAsStateWithLifecycle()
+
+    val outputStatus by AudioOutputStatus.current.collectAsStateWithLifecycle()
+    val routeLabel = stringResource(
+        when (outputStatus.routeKind) {
+            AudioRouting.Kind.WIRED -> R.string.eq_ui_route_wired
+            AudioRouting.Kind.BLUETOOTH -> R.string.eq_ui_route_bluetooth
+            AudioRouting.Kind.USB -> R.string.eq_ui_route_usb
+            AudioRouting.Kind.HDMI -> R.string.eq_ui_route_hdmi
+            AudioRouting.Kind.PHONE -> R.string.eq_ui_route_phone
+            AudioRouting.Kind.OTHER -> R.string.eq_ui_route_other
+        },
+    )
+    val deviceLabel = outputStatus.deviceName
+        .takeUnless { it.isBlank() || it == "System default" }
+        ?: stringResource(R.string.eq_ui_route_default)
+    val selectedPreset = when {
+        noequGains.all { it == 0f } -> stringResource(R.string.eq_ui_preset_flat)
+        else -> NoequPresets.entries.firstOrNull { it.value == noequGains }?.key
+            ?: stringResource(R.string.eq_ui_preset_custom)
+    }
 
     val haptics = rememberHaptics()
     var expandedPeqBand by remember { mutableStateOf(-1) }
@@ -159,280 +193,251 @@ fun EqualizerScreen(
             .verticalScroll(rememberScrollState())
             .padding(contentPadding),
     ) {
-        // One toggle, not two: the Equalizer switch IS the noequ switch now.
-        // The built-in Dynamic/Manual apparatus is gone from this screen, so
-        // there is nothing left for a second toggle to mean.
-        SettingsGroup(
-            footer = stringResource(R.string.equalizer_footer),
-            topSpacing = 8.dp,
-        ) {
-            SettingsRow(
-                icon = SfIcons.Tune,
-                title = stringResource(R.string.equalizer),
-                enabled = noequSupported,
-                // Status follows the real attach state, not just the saved
-                // toggle: an "On" whose engine failed to attach says so.
-                subtitle = when {
-                    !noequSupported -> "Needs Android 9 or newer"
-                    noequOn && noequAttached -> "On — Noequ engine (15 bands)"
-                    noequOn -> "On — engine not attached, output is flat"
-                    else -> "Off"
-                },
-                trailing = {
-                    Switch(
-                        checked = noequOn,
-                        enabled = noequSupported,
-                        onCheckedChange = {
-                            haptics.play(if (it) Haptic.ToggleOn else Haptic.ToggleOff)
-                            AppSettings.setNoequEnabled(it)
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedTrackColor = MaterialTheme.colorScheme.primary,
-                            checkedBorderColor = MaterialTheme.colorScheme.primary,
-                        ),
-                    )
-                },
-                onClick = {
+        EqualizerJadOoHeader(
+            on = noequOn,
+            attached = noequAttached,
+            supported = noequSupported,
+            gains = noequGains,
+            routeLabel = routeLabel,
+            routeKind = outputStatus.routeKind,
+            deviceLabel = deviceLabel,
+            preGainDb = noequPreGainDb,
+            postGainDb = noequPostGainDb,
+            onPreGain = { AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_PRE_GAIN_DB, it) },
+            onPostGain = { AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_POST_GAIN_DB, it) },
+            onToggle = {
+                if (noequSupported) {
                     haptics.play(if (!noequOn) Haptic.ToggleOn else Haptic.ToggleOff)
                     AppSettings.setNoequEnabled(!noequOn)
-                },
+                }
+            },
+        )
+
+        SettingsGroup(header = stringResource(R.string.eq_ui_tone), footer = stringResource(R.string.eq_ui_tone_footer)) {
+            SettingsRow(
+                icon = SfIcons.GraphicEq,
+                title = "Graphic EQ",
+                subtitle = stringResource(R.string.eq_ui_graphic_subtitle),
+                value = selectedPreset,
             )
-        }
-
-        if (noequOn) {
-            // Graphic EQ: presets on top, manual sliders below — the
-            // original's expanded graph view, with faders in place of
-            // draggable nodes (same curves, same manual control).
-            SettingsGroup(
-                header = "Graphic EQ",
-                footer = "15 bands, 25 Hz – 16 kHz, ±15 dB. A preset fills the sliders; afterwards every slider stays manual.",
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = ROW_INSET, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = ROW_INSET, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    NoequPresetChip("Reset (Flat)", noequGains.all { it == 0f }) {
-                        AppSettings.setNoequGains(List(15) { 0f })
-                    }
-                    for ((name, curve) in NoequPresets) {
-                        NoequPresetChip(name, noequGains == curve) {
-                            AppSettings.setNoequGains(curve)
-                        }
-                    }
+                NoequPresetChip(stringResource(R.string.eq_ui_preset_reset), noequGains.all { it == 0f }) {
+                    AppSettings.setNoequGains(List(15) { 0f })
                 }
-                NoequBandSliders(
-                    gains = noequGains,
-                    onChange = { AppSettings.setNoequGains(it) },
-                )
-            }
-
-            // Parametric EQ: the second top section, as in the original.
-            // Each band's controls sit directly under its own row.
-            SettingsGroup(header = "Parametric EQ") {
-                NoequFeatureRow("Parametric EQ", "16-band · Q control · Filter types", noequPeqEnabled, AppSettings.KEY_NOEQU_PEQ)
-                if (noequPeqEnabled) {
-                    val peqBands = remember(noequPeqBandsStr) { PeqBandCodec.decode(noequPeqBandsStr) }
-                    for (index in 0 until DigitalFilterEngine.MAX_BANDS) {
-                        RowDivider()
-                        NoequPeqBandRow(
-                            index = index,
-                            band = peqBands[index],
-                            expanded = expandedPeqBand == index,
-                            onExpand = { expandedPeqBand = if (expandedPeqBand == index) -1 else index },
-                            onUpdate = { updated ->
-                                val next = peqBands.toMutableList()
-                                next[index] = updated
-                                AppSettings.setNoequPeqBands(PeqBandCodec.encode(next))
-                            },
-                        )
+                for ((name, curve) in NoequPresets) {
+                    NoequPresetChip(name, noequGains == curve) {
+                        AppSettings.setNoequGains(curve)
                     }
                 }
             }
-
-            // Hi-Res Upscaler: toggle only, exactly as in the original.
-            SettingsGroup {
-                NoequFeatureRow("Hi-Res Upscaler", "Treble extension and air", noequHiRes, AppSettings.KEY_NOEQU_HIRES)
-            }
-
-            // HDR Dynamics: mode choice directly under its toggle.
-            SettingsGroup {
-                NoequFeatureRow("HDR Dynamics", "Restoration · gentle expander", noequHdr, AppSettings.KEY_NOEQU_HDR)
-                if (noequHdr) {
+            NoequBandSliders(
+                gains = noequGains,
+                onChange = { AppSettings.setNoequGains(it) },
+            )
+            RowDivider()
+            NoequFeatureRow("Parametric EQ", stringResource(R.string.eq_ui_peq_subtitle), noequPeqEnabled, AppSettings.KEY_NOEQU_PEQ, SfIcons.Tune)
+            if (noequPeqEnabled) {
+                val peqBands = remember(noequPeqBandsStr) { PeqBandCodec.decode(noequPeqBandsStr) }
+                for (index in 0 until DigitalFilterEngine.MAX_BANDS) {
                     RowDivider()
-                    NoequChoiceRow(
-                        label = "HDR mode",
-                        subtitle = "Pure keeps the signal, Restoration expands it",
-                        options = listOf("Pure", "Restoration"),
-                        selected = noequHdrMode,
-                        onSelect = { AppSettings.setNoequString(AppSettings.KEY_NOEQU_HDR_MODE, it) },
-                    )
-                }
-            }
-
-            // DBFB: Off is the off-switch, as in the original.
-            SettingsGroup {
-                NoequChoiceRow(
-                    label = "DBFB",
-                    subtitle = "Dynamic bass, focused punch",
-                    options = listOf("Off", "Normal", "High"),
-                    selected = noequDbfbMode,
-                    onSelect = { AppSettings.setNoequString(AppSettings.KEY_NOEQU_DBFB_MODE, it) },
-                )
-            }
-
-            // Harmonic Exciter: intensity + reset under its toggle.
-            SettingsGroup {
-                NoequFeatureRow("Harmonic Exciter", "Presence and clarity lift", noequExciter, AppSettings.KEY_NOEQU_EXCITER)
-                if (noequExciter) {
-                    RowDivider()
-                    NoequSliderRow("Intensity", "${(noequExciterIntensity * 100).toInt()}%", noequExciterIntensity, 0f..1f) {
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_EXCITER_INTENSITY, it)
-                    }
-                    NoequResetRow { AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_EXCITER_INTENSITY, 0.5f) }
-                }
-            }
-
-            // Analog Bass: all its sliders and Pultec pills under its toggle.
-            SettingsGroup {
-                NoequFeatureRow("Analog Bass", "Warm, saturated low end", noequAnalogBass, AppSettings.KEY_NOEQU_ANALOG_BASS)
-                if (noequAnalogBass) {
-                    RowDivider()
-                    NoequSliderRow("Drive", "${(noequAnalogDrive * 100).toInt()}%", noequAnalogDrive, 0f..1f) {
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_ANALOG_DRIVE, it)
-                    }
-                    NoequSliderRow("Warmth", "${(noequAnalogWarmth * 100).toInt()}%", noequAnalogWarmth, 0f..1f) {
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_ANALOG_WARMTH, it)
-                    }
-                    NoequSliderRow("Drift", "${(noequAnalogDrift * 100).toInt()}%", noequAnalogDrift, 0f..1f) {
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_ANALOG_DRIFT, it)
-                    }
-                    NoequChoiceRow(
-                        label = "Pultec EQ",
-                        subtitle = "Centre of the boost/cut pair",
-                        options = listOf("20 Hz", "30 Hz", "60 Hz", "100 Hz"),
-                        selected = listOf("20 Hz", "30 Hz", "60 Hz", "100 Hz").getOrElse(noequPultecFreqIndex) { "60 Hz" },
-                        onSelect = { label ->
-                            AppSettings.setNoequInt(
-                                AppSettings.KEY_NOEQU_PULTEC_FREQ,
-                                listOf("20 Hz", "30 Hz", "60 Hz", "100 Hz").indexOf(label).coerceAtLeast(0),
-                            )
+                    NoequPeqBandRow(
+                        index = index,
+                        band = peqBands[index],
+                        expanded = expandedPeqBand == index,
+                        onExpand = { expandedPeqBand = if (expandedPeqBand == index) -1 else index },
+                        onUpdate = { updated ->
+                            val next = peqBands.toMutableList()
+                            next[index] = updated
+                            AppSettings.setNoequPeqBands(PeqBandCodec.encode(next))
                         },
                     )
-                    NoequSliderRow("Boost", "+%.2f dB".format(noequPultecBoostDb), noequPultecBoostDb, 0f..8f) {
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_PULTEC_BOOST_DB, it)
-                    }
-                    NoequSliderRow("Cut", "-%.2f dB".format(noequPultecCutDb), noequPultecCutDb, 0f..5f) {
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_PULTEC_CUT_DB, it)
-                    }
-                    NoequResetRow {
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_ANALOG_DRIVE, 0.4f)
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_ANALOG_WARMTH, 0.7f)
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_ANALOG_DRIFT, 0.2f)
-                        AppSettings.setNoequInt(AppSettings.KEY_NOEQU_PULTEC_FREQ, 2)
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_PULTEC_BOOST_DB, 4.0f)
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_PULTEC_CUT_DB, 1.5f)
-                    }
                 }
             }
+        }
 
-            // Tube Warmth: intensity under its toggle.
-            SettingsGroup {
-                NoequFeatureRow("Tube Warmth", "Valve-amp bloom and glue", noequTubeWarmth, AppSettings.KEY_NOEQU_TUBE_WARMTH)
-                if (noequTubeWarmth) {
-                    RowDivider()
-                    NoequSliderRow("Intensity", "${(noequTubeIntensity * 100).toInt()}%", noequTubeIntensity, 0f..1f) {
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_TUBE_INTENSITY, it)
-                    }
+        SettingsGroup(header = stringResource(R.string.eq_ui_character)) {
+            NoequFeatureRow("Analog Bass", stringResource(R.string.eq_ui_analog_subtitle), noequAnalogBass, AppSettings.KEY_NOEQU_ANALOG_BASS, SfIcons.Waves)
+            if (noequAnalogBass) {
+                RowDivider()
+                NoequSliderRow(stringResource(R.string.eq_ui_drive), "${(noequAnalogDrive * 100).toInt()}%", noequAnalogDrive, 0f..1f) {
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_ANALOG_DRIVE, it)
                 }
-            }
-
-            // Loudness Contour: amount + reference under its toggle.
-            SettingsGroup {
-                NoequFeatureRow("Loudness Contour", "Compensates the ear at low volume", noequLoudness, AppSettings.KEY_NOEQU_LOUDNESS)
-                if (noequLoudness) {
-                    RowDivider()
-                    NoequSliderRow("Amount", "${(noequLoudnessAmount * 100).toInt()}%", noequLoudnessAmount, 0f..1f) {
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_LOUDNESS_AMOUNT, it)
-                    }
-                    NoequSliderRow("Reference level", "%.0f dB SPL".format(noequLoudnessReference), noequLoudnessReference, 20f..90f) {
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_LOUDNESS_REFERENCE, it)
-                    }
+                NoequSliderRow(stringResource(R.string.eq_ui_warmth), "${(noequAnalogWarmth * 100).toInt()}%", noequAnalogWarmth, 0f..1f) {
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_ANALOG_WARMTH, it)
                 }
-            }
-
-            // Surround+: four modes, Off is the off-switch.
-            SettingsGroup {
+                NoequSliderRow(stringResource(R.string.eq_ui_drift), "${(noequAnalogDrift * 100).toInt()}%", noequAnalogDrift, 0f..1f) {
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_ANALOG_DRIFT, it)
+                }
                 NoequChoiceRow(
-                    label = "Surround+",
-                    subtitle = "Immersive 180° sound",
-                    options = listOf("Off", "Traditional", "Front", "Wide"),
-                    selected = noequSurround,
-                    onSelect = { AppSettings.setNoequString(AppSettings.KEY_NOEQU_SURROUND, it) },
-                )
-            }
-
-            // Crossfeed: strength under its toggle.
-            SettingsGroup {
-                NoequFeatureRow("Crossfeed", "Softer headphone stereo image", noequCrossfeed, AppSettings.KEY_NOEQU_CROSSFEED)
-                if (noequCrossfeed) {
-                    RowDivider()
-                    NoequSliderRow("Strength", "${(noequCrossfeedStrength * 100).toInt()}%", noequCrossfeedStrength, 0f..1f) {
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_CROSSFEED_STRENGTH, it)
-                    }
-                }
-            }
-
-            // Mobile Bass: amount under its toggle.
-            SettingsGroup {
-                NoequFeatureRow("Mobile Bass", "Bass for small speakers", noequMobileBass, AppSettings.KEY_NOEQU_MOBILE_BASS)
-                if (noequMobileBass) {
-                    RowDivider()
-                    NoequSliderRow("Amount", "${(noequMobileIntensity * 100).toInt()}%", noequMobileIntensity, 0f..1f) {
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_MOBILE_INTENSITY, it)
-                    }
-                }
-            }
-
-            // Device & output: the device-aware half of the original app —
-            // device type/tier scalings, SBC conditioning for Bluetooth,
-            // and precise gain staging.
-            SettingsGroup(header = "Device & output") {
-                NoequChoiceRow(
-                    label = "Device type",
-                    subtitle = "Scales boost to what the driver can reproduce",
-                    options = DeviceType.entries.map { it.displayName },
-                    selected = DeviceType.entries.firstOrNull { it.name == noequDeviceType }?.displayName ?: "General",
+                    label = "Pultec EQ",
+                    subtitle = stringResource(R.string.eq_ui_pultec_subtitle),
+                    options = listOf("20 Hz", "30 Hz", "60 Hz", "100 Hz"),
+                    selected = listOf("20 Hz", "30 Hz", "60 Hz", "100 Hz").getOrElse(noequPultecFreqIndex) { "60 Hz" },
                     onSelect = { label ->
-                        AppSettings.setNoequString(
-                            AppSettings.KEY_NOEQU_DEVICE_TYPE,
-                            DeviceType.entries.first { it.displayName == label }.name,
+                        AppSettings.setNoequInt(
+                            AppSettings.KEY_NOEQU_PULTEC_FREQ,
+                            listOf("20 Hz", "30 Hz", "60 Hz", "100 Hz").indexOf(label).coerceAtLeast(0),
                         )
                     },
                 )
-                if (noequDeviceType != DeviceType.General.name) {
-                    RowDivider()
-                    NoequSliderRow(
-                        "Quality tier",
-                        when {
-                            noequDeviceQuality < 0.34f -> "Budget"
-                            noequDeviceQuality < 0.67f -> "Mid-range"
-                            else -> "Flagship"
-                        },
-                        noequDeviceQuality,
-                        0f..1f,
-                    ) {
-                        AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_DEVICE_QUALITY, it)
-                    }
+                NoequSliderRow(stringResource(R.string.eq_ui_boost), "+%.2f dB".format(noequPultecBoostDb), noequPultecBoostDb, 0f..8f) {
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_PULTEC_BOOST_DB, it)
                 }
+                NoequSliderRow(stringResource(R.string.eq_ui_cut), "-%.2f dB".format(noequPultecCutDb), noequPultecCutDb, 0f..5f) {
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_PULTEC_CUT_DB, it)
+                }
+                NoequResetRow {
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_ANALOG_DRIVE, 0.4f)
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_ANALOG_WARMTH, 0.7f)
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_ANALOG_DRIFT, 0.2f)
+                    AppSettings.setNoequInt(AppSettings.KEY_NOEQU_PULTEC_FREQ, 2)
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_PULTEC_BOOST_DB, 4.0f)
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_PULTEC_CUT_DB, 1.5f)
+                }
+            }
+            RowDivider()
+            NoequFeatureRow("Tube Warmth", stringResource(R.string.eq_ui_tube_subtitle), noequTubeWarmth, AppSettings.KEY_NOEQU_TUBE_WARMTH, SfIcons.Flame)
+            if (noequTubeWarmth) {
                 RowDivider()
-                NoequFeatureRow("SBC conditioning", "Bluetooth only · tames SBC treble harshness", noequSbcEnabled, AppSettings.KEY_NOEQU_SBC)
+                NoequSliderRow(stringResource(R.string.eq_ui_intensity), "${(noequTubeIntensity * 100).toInt()}%", noequTubeIntensity, 0f..1f) {
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_TUBE_INTENSITY, it)
+                }
+            }
+            RowDivider()
+            NoequChoiceRow(
+                label = "DBFB",
+                subtitle = stringResource(R.string.eq_ui_dbfb_subtitle),
+                options = listOf("Off", "Normal", "High"),
+                selected = noequDbfbMode,
+                onSelect = { AppSettings.setNoequString(AppSettings.KEY_NOEQU_DBFB_MODE, it) },
+                optionLabels = listOf(
+                    stringResource(R.string.eq_ui_off),
+                    stringResource(R.string.eq_ui_normal),
+                    stringResource(R.string.eq_ui_high),
+                ),
+                icon = SfIcons.Waves,
+            )
+            RowDivider()
+            NoequFeatureRow("Hi-Res Upscaler", stringResource(R.string.eq_ui_hires_subtitle), noequHiRes, AppSettings.KEY_NOEQU_HIRES, SfIcons.AutoAwesome)
+            RowDivider()
+            NoequFeatureRow("Harmonic Exciter", stringResource(R.string.eq_ui_exciter_subtitle), noequExciter, AppSettings.KEY_NOEQU_EXCITER, SfIcons.GraphicEq)
+            if (noequExciter) {
                 RowDivider()
-                NoequFeatureRow("Precise gain staging", "Headroom split between input trim and makeup", noequPreciseGainStaging, AppSettings.KEY_NOEQU_PRECISE_GAIN_STAGING)
+                NoequSliderRow(stringResource(R.string.eq_ui_intensity), "${(noequExciterIntensity * 100).toInt()}%", noequExciterIntensity, 0f..1f) {
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_EXCITER_INTENSITY, it)
+                }
+                NoequResetRow { AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_EXCITER_INTENSITY, 0.5f) }
+            }
+            RowDivider()
+            NoequFeatureRow("HDR Dynamics", stringResource(R.string.eq_ui_hdr_subtitle), noequHdr, AppSettings.KEY_NOEQU_HDR, SfIcons.Gradient)
+            if (noequHdr) {
+                RowDivider()
+                NoequChoiceRow(
+                    label = stringResource(R.string.eq_ui_hdr_mode),
+                    subtitle = stringResource(R.string.eq_ui_hdr_mode_subtitle),
+                    options = listOf("Pure", "Restoration"),
+                    selected = noequHdrMode,
+                    onSelect = { AppSettings.setNoequString(AppSettings.KEY_NOEQU_HDR_MODE, it) },
+                    optionLabels = listOf(
+                        stringResource(R.string.eq_ui_pure),
+                        stringResource(R.string.eq_ui_restoration),
+                    ),
+                )
+            }
+            RowDivider()
+            NoequFeatureRow("Mobile Bass", stringResource(R.string.eq_ui_mobile_subtitle), noequMobileBass, AppSettings.KEY_NOEQU_MOBILE_BASS, SfIcons.VolumeUp)
+            if (noequMobileBass) {
+                RowDivider()
+                NoequSliderRow(stringResource(R.string.eq_ui_amount), "${(noequMobileIntensity * 100).toInt()}%", noequMobileIntensity, 0f..1f) {
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_MOBILE_INTENSITY, it)
+                }
             }
         }
+
+        SettingsGroup(header = stringResource(R.string.eq_ui_space)) {
+            NoequChoiceRow(
+                label = "JadOO Surround+",
+                subtitle = stringResource(R.string.eq_ui_surround_subtitle),
+                options = listOf("Off", "Traditional", "Front", "Wide"),
+                selected = noequSurround,
+                onSelect = { AppSettings.setNoequString(AppSettings.KEY_NOEQU_SURROUND, it) },
+                optionLabels = listOf(
+                    stringResource(R.string.eq_ui_off),
+                    stringResource(R.string.eq_ui_traditional),
+                    stringResource(R.string.eq_ui_front),
+                    stringResource(R.string.eq_ui_wide),
+                ),
+                icon = SfIcons.SurroundSound,
+            )
+            RowDivider()
+            NoequFeatureRow("Crossfeed", stringResource(R.string.eq_ui_crossfeed_subtitle), noequCrossfeed, AppSettings.KEY_NOEQU_CROSSFEED, SfIcons.SurroundSound)
+            if (noequCrossfeed) {
+                RowDivider()
+                NoequSliderRow(stringResource(R.string.eq_ui_strength), "${(noequCrossfeedStrength * 100).toInt()}%", noequCrossfeedStrength, 0f..1f) {
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_CROSSFEED_STRENGTH, it)
+                }
+            }
+        }
+
+        SettingsGroup(header = stringResource(R.string.eq_ui_level)) {
+            NoequFeatureRow("Loudness Contour", stringResource(R.string.eq_ui_loudness_subtitle), noequLoudness, AppSettings.KEY_NOEQU_LOUDNESS, SfIcons.VolumeUp)
+            if (noequLoudness) {
+                RowDivider()
+                NoequSliderRow(stringResource(R.string.eq_ui_amount), "${(noequLoudnessAmount * 100).toInt()}%", noequLoudnessAmount, 0f..1f) {
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_LOUDNESS_AMOUNT, it)
+                }
+                NoequSliderRow(stringResource(R.string.eq_ui_reference_level), "%.0f dB SPL".format(noequLoudnessReference), noequLoudnessReference, 20f..90f) {
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_LOUDNESS_REFERENCE, it)
+                }
+            }
+        }
+
+        SettingsGroup(header = stringResource(R.string.eq_ui_device_output)) {
+            NoequChoiceRow(
+                label = stringResource(R.string.eq_ui_device_type),
+                subtitle = stringResource(R.string.eq_ui_device_type_subtitle),
+                // PhoneSpeaker is a JadOO engine type for its own service's
+                // speaker-route logic; noevx's picker stays as it was.
+                options = DeviceType.entries.filter { it != DeviceType.PhoneSpeaker }
+                    .map { it.displayName },
+                selected = DeviceType.entries.firstOrNull { it.name == noequDeviceType }?.displayName ?: "General",
+                onSelect = { label ->
+                    AppSettings.setNoequString(
+                        AppSettings.KEY_NOEQU_DEVICE_TYPE,
+                        DeviceType.entries.first { it.displayName == label }.name,
+                    )
+                },
+                optionLabels = DeviceType.entries.filter { it != DeviceType.PhoneSpeaker }
+                    .map { deviceTypeLabel(it) },
+                icon = SfIcons.Bluetooth,
+            )
+            if (noequDeviceType != DeviceType.General.name) {
+                RowDivider()
+                NoequSliderRow(
+                    stringResource(R.string.eq_ui_quality_tier),
+                    when {
+                        noequDeviceQuality < 0.34f -> stringResource(R.string.eq_ui_quality_budget)
+                        noequDeviceQuality < 0.67f -> stringResource(R.string.eq_ui_quality_mid)
+                        else -> stringResource(R.string.eq_ui_quality_flagship)
+                    },
+                    noequDeviceQuality,
+                    0f..1f,
+                ) {
+                    AppSettings.setNoequFloat(AppSettings.KEY_NOEQU_DEVICE_QUALITY, it)
+                }
+            }
+            RowDivider()
+            NoequFeatureRow(stringResource(R.string.eq_ui_sbc), stringResource(R.string.eq_ui_sbc_subtitle), noequSbcEnabled, AppSettings.KEY_NOEQU_SBC, SfIcons.Bluetooth)
+            RowDivider()
+            NoequFeatureRow(stringResource(R.string.eq_ui_precise), stringResource(R.string.eq_ui_precise_subtitle), noequPreciseGainStaging, AppSettings.KEY_NOEQU_PRECISE_GAIN_STAGING, SfIcons.Performance)
+        }
+
 
 
         // The device's own panel works whether or not ours is switched on,
@@ -450,6 +455,380 @@ fun EqualizerScreen(
         Spacer(Modifier.height(32.dp))
     }
 
+}
+
+
+@Composable
+private fun deviceTypeLabel(type: DeviceType): String = when (type.displayName) {
+    "General" -> stringResource(R.string.eq_ui_device_general)
+    "In-Ear Monitor" -> stringResource(R.string.eq_ui_device_iem)
+    "On-Ear Headphones" -> stringResource(R.string.eq_ui_device_onear)
+    "Over-Ear Headphones" -> stringResource(R.string.eq_ui_device_overear)
+    "Compact Speaker" -> stringResource(R.string.eq_ui_device_compact)
+    "Home Speaker" -> stringResource(R.string.eq_ui_device_home)
+    else -> type.displayName
+}
+
+/**
+ * JadOO-style head of the equaliser: route, power, the actual graphic-EQ
+ * curve and the real signal path. Nothing here is decorative telemetry —
+ * the curve is [gains] itself and the route comes from [AudioOutputStatus].
+ */
+@Composable
+private fun EqualizerJadOoHeader(
+    on: Boolean,
+    attached: Boolean,
+    supported: Boolean,
+    gains: List<Float>,
+    routeLabel: String,
+    routeKind: AudioRouting.Kind,
+    deviceLabel: String,
+    preGainDb: Float,
+    postGainDb: Float,
+    onPreGain: (Float) -> Unit,
+    onPostGain: (Float) -> Unit,
+    onToggle: () -> Unit,
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = GROUP_INSET, vertical = 8.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Ekualiser",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
+            )
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    imageVector = routeIcon(routeKind),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = routeLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                )
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(
+                        when {
+                            !supported -> R.string.eq_ui_unsupported
+                            on -> R.string.eq_ui_on
+                            else -> R.string.eq_ui_off
+                        },
+                    ),
+                    style = MaterialTheme.typography.displaySmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = stringResource(
+                        when {
+                            !supported -> R.string.eq_ui_unsupported_subtitle
+                            on && attached -> R.string.eq_ui_on_subtitle
+                            on -> R.string.eq_ui_not_attached_subtitle
+                            else -> R.string.eq_ui_off_subtitle
+                        },
+                        routeLabel,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = muted,
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (on && supported) primary
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                    )
+                    .clickable(enabled = supported) { onToggle() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PowerSettingsNew,
+                    contentDescription = stringResource(R.string.eq_ui_power),
+                    tint = if (on && supported) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(30.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        TonalResponseCurve(gains = gains, active = on && attached)
+        var gainExpanded by remember { mutableStateOf(false) }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { gainExpanded = !gainExpanded }
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Tonal response",
+                style = MaterialTheme.typography.bodyMedium,
+                color = muted,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = "In %+.1f \u00b7 Out %+.1f dB".format(preGainDb, postGainDb),
+                style = MaterialTheme.typography.bodyMedium,
+                color = muted,
+            )
+            Icon(
+                imageVector = if (gainExpanded) {
+                    Icons.Rounded.KeyboardArrowUp
+                } else {
+                    Icons.Rounded.KeyboardArrowDown
+                },
+                contentDescription = "Input and output gain",
+                tint = muted,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        if (gainExpanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(vertical = 10.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ROW_INSET, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Input and output gain",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "Reset all",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = primary,
+                        modifier = Modifier.clickable {
+                            onPreGain(0f)
+                            onPostGain(0f)
+                        },
+                    )
+                }
+                GainSliderRow("Pre gain", preGainDb, onPreGain)
+                GainSliderRow("Post gain", postGainDb, onPostGain)
+            }
+            Spacer(Modifier.height(6.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(
+            text = stringResource(R.string.eq_ui_signal_path),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .padding(horizontal = 14.dp, vertical = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            SignalNode(SfIcons.MusicNote, "noevx", Modifier.weight(1f))
+            Icon(
+                Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = muted,
+                modifier = Modifier.size(20.dp),
+            )
+            SignalNode(
+                SfIcons.GraphicEq,
+                if (on && attached) {
+                    stringResource(R.string.eq_ui_jadoo_active)
+                } else {
+                    stringResource(R.string.eq_ui_jadoo_inactive)
+                },
+                Modifier.weight(1f),
+            )
+            Icon(
+                Icons.AutoMirrored.Rounded.ArrowForward,
+                contentDescription = null,
+                tint = muted,
+                modifier = Modifier.size(20.dp),
+            )
+            SignalNode(routeIcon(routeKind), deviceLabel, Modifier.weight(1f))
+        }
+    }
+}
+
+/** Route icon per output kind, as in JadOO: wired, Bluetooth, speaker, USB, HDMI. */
+private fun routeIcon(kind: AudioRouting.Kind) = when (kind) {
+    AudioRouting.Kind.WIRED -> Icons.Rounded.Headphones
+    AudioRouting.Kind.BLUETOOTH -> Icons.Rounded.Bluetooth
+    AudioRouting.Kind.PHONE -> Icons.Rounded.Speaker
+    AudioRouting.Kind.USB -> Icons.Rounded.Usb
+    AudioRouting.Kind.HDMI -> Icons.Rounded.SettingsInputHdmi
+    AudioRouting.Kind.OTHER -> Icons.Rounded.Audiotrack
+}
+
+/** Pre/Post gain slider, -12..+12 dB, commits on release like the other EQ sliders. */
+@Composable
+private fun GainSliderRow(label: String, value: Float, onCommit: (Float) -> Unit) {
+    var drag by remember(value) { mutableStateOf(value) }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = ROW_INSET, vertical = 6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = "%+.1f dB".format(drag),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Slider(
+            value = drag,
+            onValueChange = { drag = it },
+            valueRange = -12f..12f,
+            onValueChangeFinished = { onCommit(drag) },
+            colors = SliderDefaults.colors(
+                thumbColor = MaterialTheme.colorScheme.primary,
+                activeTrackColor = MaterialTheme.colorScheme.primary,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun SignalNode(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .size(46.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
+            )
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun TonalResponseCurve(gains: List<Float>, active: Boolean) {
+    val primary = MaterialTheme.colorScheme.primary
+    val grid = MaterialTheme.colorScheme.outline
+    Column {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(132.dp),
+        ) {
+            val minLog = log10(25f)
+            val maxLog = log10(16000f)
+            fun xFor(hz: Float) = ((log10(hz) - minLog) / (maxLog - minLog)) * size.width
+            fun yFor(db: Float) = size.height / 2f -
+                (db.coerceIn(-15f, 15f) / 15f) * (size.height / 2f - 8.dp.toPx())
+            for (hz in listOf(100f, 1000f, 10000f)) {
+                drawLine(
+                    color = grid.copy(alpha = 0.45f),
+                    start = Offset(xFor(hz), 0f),
+                    end = Offset(xFor(hz), size.height),
+                    strokeWidth = 1.dp.toPx(),
+                )
+            }
+            drawLine(
+                color = grid.copy(alpha = 0.8f),
+                start = Offset(0f, size.height / 2f),
+                end = Offset(size.width, size.height / 2f),
+                strokeWidth = 1.dp.toPx(),
+            )
+            val points = EqBands.frequencies.mapIndexed { index, hz ->
+                Offset(xFor(hz.toFloat()), yFor(gains.getOrElse(index) { 0f }))
+            }
+            if (points.isNotEmpty()) {
+                val path = Path().apply {
+                    moveTo(points.first().x, points.first().y)
+                    points.drop(1).forEach { lineTo(it.x, it.y) }
+                }
+                drawPath(
+                    path = path,
+                    color = primary.copy(alpha = if (active) 1f else 0.45f),
+                    style = Stroke(
+                        width = 3.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                    ),
+                )
+                points.forEach {
+                    drawCircle(
+                        color = primary.copy(alpha = if (active) 1f else 0.45f),
+                        radius = 2.5.dp.toPx(),
+                        center = it,
+                    )
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            Spacer(Modifier.weight(0.16f))
+            Text("100", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(0.30f))
+            Text("1k", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.weight(0.30f))
+            Text("10k", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(8.dp))
+    }
 }
 
 // ---- Noequ bands -----------------------------------------------------------
@@ -517,10 +896,11 @@ private fun NoequFeatureRow(
     subtitle: String,
     checked: Boolean,
     key: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector = SfIcons.GraphicEq,
 ) {
     val haptics = rememberHaptics()
     SettingsRow(
-        icon = SfIcons.GraphicEq,
+        icon = icon,
         title = title,
         subtitle = subtitle,
         trailing = {
@@ -618,10 +998,10 @@ private fun NoequPeqBandRow(
             // Frequency on a log scale: linear 20–20000 Hz would waste
             // the whole slider on the top octave.
             val freqT = (log10(band.frequencyHz.coerceIn(20f, 20000f) / 20f) / 3f).toFloat()
-            NoequSliderRow("Frequency", freqLabel, freqT, 0f..1f) { t ->
+            NoequSliderRow(stringResource(R.string.eq_ui_frequency), freqLabel, freqT, 0f..1f) { t ->
                 onUpdate(band.copy(frequencyHz = 20f * 1000f.pow(t)))
             }
-            NoequSliderRow("Gain", "%+.1f dB".format(band.gainDb), band.gainDb, -15f..15f) {
+            NoequSliderRow(stringResource(R.string.eq_ui_gain), "%+.1f dB".format(band.gainDb), band.gainDb, -15f..15f) {
                 onUpdate(band.copy(gainDb = it))
             }
             NoequSliderRow("Q", "%.1f".format(band.q), band.q, 0.1f..18f) {
@@ -653,7 +1033,7 @@ private fun NoequResetRow(onReset: () -> Unit) {
             .padding(horizontal = ROW_INSET, vertical = 6.dp),
         horizontalArrangement = Arrangement.Center,
     ) {
-        NoequPresetChip("Reset to defaults", false) { onReset() }
+        NoequPresetChip(stringResource(R.string.eq_ui_reset_defaults), false) { onReset() }
     }
 }
 
@@ -667,25 +1047,43 @@ private fun NoequChoiceRow(
     options: List<String>,
     selected: String,
     onSelect: (String) -> Unit,
+    optionLabels: List<String> = options,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = ROW_INSET, vertical = 10.dp),
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (icon != null) {
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surface),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, modifier = Modifier.size(21.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Spacer(Modifier.height(8.dp))
         SegmentedControl(
-            options = options,
+            options = optionLabels,
             selectedIndex = options.indexOf(selected).coerceAtLeast(0),
             onSelect = { onSelect(options[it]) },
         )

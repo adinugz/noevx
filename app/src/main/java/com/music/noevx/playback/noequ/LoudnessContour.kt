@@ -1,3 +1,5 @@
+// JadOO DSP v1.7.1 (GPL-3.0) — see ATTRIBUTION.md in this folder.
+// Package renamed for noevx; Android string-resource members removed.
 package com.music.noevx.playback.noequ
 
 import kotlin.math.log10
@@ -98,7 +100,7 @@ object LoudnessContour {
 
     /**
      * Band indices treated as the "bass" leg of the correction (25–250 Hz).
-     * Also reused by NoequDspService.preEqBassPeakDb() to keep the gain-
+     * Also reused by JadooDspService.preEqBassPeakDb() to keep the gain-
      * budget credit's zone split identical to this feature's own.
      */
     val BASS_BANDS = 0..5

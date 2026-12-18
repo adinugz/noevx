@@ -1016,7 +1016,8 @@ private fun InAParty(
                 isYou = member.memberId == state.you?.memberId,
                 canKick = state.you?.isHost == true && !member.isHost,
                 onKick = { onKick(member.memberId) },
-                onMessage = if (member.memberId == state.you?.memberId) null else ({ onChatWith(member) }),
+                // Chat pribadi diparkir: tidak ada tombol Kirim pesan.
+                onMessage = null,
             )
         }
     }
@@ -1174,9 +1175,6 @@ private fun MemberRow(member: PartyMember, isYou: Boolean, canKick: Boolean = fa
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-        if (!isYou && onMessage != null) {
-            TextButton(onClick = onMessage) { Text(stringResource(R.string.chat_message_member)) }
         }
         if (member.isHost) {
             Spacer(Modifier.width(8.dp))

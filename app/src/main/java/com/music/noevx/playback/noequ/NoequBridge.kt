@@ -77,6 +77,11 @@ data class NoequFeatures(
     /** True only when the SBC setting is on AND the route is Bluetooth. */
     val sbcConditioning: Boolean = false,
     val preciseGainStaging: Boolean = true,
+    /** Output is a Bluetooth route; selects the JadOO engine's Bluetooth MBC plan. */
+    val bluetoothRoute: Boolean = false,
+    /** JadOO Input and output gain, dB -12..+12. */
+    val preGainDb: Float = 0f,
+    val postGainDb: Float = 0f,
 )
 
 class NoequBridge {
@@ -395,6 +400,8 @@ class NoequBridge {
             eng.attach(
                 sessionId = GLOBAL_SESSION_ID,
                 initialGains = centered,
+                initialPreGainDb = features.preGainDb,
+                initialPostGainDb = features.postGainDb,
                 analogBassEnabled = features.analogBass,
                 analogBassDrive = features.analogDrive,
                 analogBassWarmth = features.analogWarmth,
@@ -421,6 +428,16 @@ class NoequBridge {
                 sbcConditioningEnabled = features.sbcConditioning,
                 sbcCrestCutoffHz = SbcEngine.crestBandCutoffHz(peqEngine.sampleRateHz),
                 preciseGainStaging = features.preciseGainStaging,
+                keepFullLoudness = true,
+                bluetoothRoute = features.bluetoothRoute,
+                // Full per-channel curve (surround differential included)
+                // for the JadOO engine's level-match trim.
+                preEqLeftDb = FloatArray(EqBands.count) { index ->
+                    (centered[index] + surroundDifferential(index) / 2f).coerceIn(-15f, 15f)
+                },
+                preEqRightDb = FloatArray(EqBands.count) { index ->
+                    (centered[index] - surroundDifferential(index) / 2f).coerceIn(-15f, 15f)
+                },
             )
         }.getOrDefault(false)
         if (ok) {

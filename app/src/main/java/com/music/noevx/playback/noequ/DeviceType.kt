@@ -1,4 +1,7 @@
+// JadOO DSP v1.7.1 (GPL-3.0) — see ATTRIBUTION.md in this folder.
+// Package renamed for noevx; Android string-resource members removed.
 package com.music.noevx.playback.noequ
+
 
 /**
  * Physical output device type. Scales how much bass/treble boost every
@@ -60,8 +63,23 @@ enum class DeviceType(
     CompactSpeaker("Compact Speaker", 0.2f..0.55f, 0.5f..0.8f),
 
     // Real cabinet volume, often ported, benefits from Toole's boundary/room bass reinforcement.
-    HomeSpeaker("Home Speaker", 0.6f..1f, 0.6f..0.95f)
+    HomeSpeaker("Home Speaker", 0.6f..1f, 0.6f..0.95f),
+
+    // The phone's own loudspeaker: a ~11x15 to 12x16 mm micro-driver in a
+    // sealed box of about 1 cm3, resonance around 700-1000 Hz (Knowles
+    // 11x15 datasheets: 800 Hz in a 1 cm3 box). Nothing useful below about
+    // 150 Hz; bass boosts there only spend excursion the smart amplifier
+    // then limits. Same bass ceiling as Mobile Bass uses (CompactSpeaker);
+    // treble is the strong axis of a micro-driver. Only selectable on the
+    // phone speaker route, and the only non-General type allowed there.
+    PhoneSpeaker("Phone Speaker", 0.2f..0.55f, 0.85f..1f);
+
+    /** Whether this type can be chosen on the phone speaker ([speaker]) or on any other output. */
+    fun allowedOn(speaker: Boolean): Boolean =
+        if (speaker) this == General || this == PhoneSpeaker else this != PhoneSpeaker
+
 }
+
 
 private fun ClosedFloatingPointRange<Float>.lerp(t: Float): Float =
     start + (endInclusive - start) * t.coerceIn(0f, 1f)
@@ -69,34 +87,6 @@ private fun ClosedFloatingPointRange<Float>.lerp(t: Float): Float =
 /** Where a specific unit of [this] type sits, given a 0=budget..1=flagship quality tier. */
 fun DeviceType.bassExtension(qualityTier: Float): Float = bassRange.lerp(qualityTier)
 fun DeviceType.trebleExtension(qualityTier: Float): Float = trebleRange.lerp(qualityTier)
-
-/**
- * How much of the user's Crossfeed strength slider to actually apply, by
- * headphone type. Crossfeed only ever runs on Iem/OnEar/OverEar/General (see
- * NoequDspService.isHeadphoneRoute) — CompactSpeaker/HomeSpeaker never reach
- * this, they're gated out before it's read.
- *
- * The three real headphone types differ in how much of a problem Crossfeed is
- * actually solving:
- *  - **IEM**: a sealed ear-canal insert gives near-total isolation between
- *    channels — the hardest-panned, most "inside your head" presentation of
- *    any type, and the one Crossfeed helps most. Full strength.
- *  - **On-ear**: light seal, some but not much natural leakage. Slightly
- *    reduced, on the same reasoning as over-ear, just less of it.
- *  - **Over-ear**: often a looser seal, and many flagship designs are
- *    deliberately open-back, which lets a little of each channel reach the
- *    opposite ear acoustically already. Applying full Crossfeed on top of
- *    that natural leakage is what "flat/veiled" over-ear Crossfeed complaints
- *    trace back to — the fix is asking for less, not turning it off.
- *  - **General**: no device-specific information, so no scaling — exactly
- *    what the slider says.
- */
-fun DeviceType.crossfeedFactor(): Float = when (this) {
-    DeviceType.Iem -> 1.0f
-    DeviceType.OnEar -> 0.85f
-    DeviceType.OverEar -> 0.7f
-    else -> 1.0f
-}
 
 /**
  * Average tonal correction for a device class, in dB per [EqBands] band.
@@ -160,7 +150,68 @@ fun DeviceType.correctionDb(bandIndex: Int, qualityTier: Float): Float {
         DeviceType.HomeSpeaker -> floatArrayOf(
             0.0f, -0.3f, -0.8f, -1.0f, -0.5f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.3f, 0.5f
         )
+        // Not tapered by quality tier: it describes one class of driver.
+        DeviceType.PhoneSpeaker -> return PHONE_SPEAKER_CURVE_DB.getOrElse(bandIndex) { 0f }
     }
     val raw = curve.getOrElse(bandIndex) { 0f }
     return raw * (1f - 0.4f * qualityTier.coerceIn(0f, 1f))
+}
+
+/**
+ * The phone speaker's class curve, per [EqBands] band (25 Hz .. 16 kHz).
+ *
+ * Why each part, from what the hardware does:
+ *  - **Below 125 Hz, cut (-12/-10/-7/-3 dB).** A micro-speaker in a ~1 cm3
+ *    box plays almost nothing there, but the cone still moves for it: below
+ *    resonance, excursion per volt is flat while output falls 12 dB/octave.
+ *    That travel is what the phone's smart amplifier (TFA98xx, CS35L41,
+ *    TAS2563, Awinic, or the SoC's own speaker protection) watches and
+ *    limits, and the limiting is the pumping and "compressed bass" DXOMARK
+ *    reports at high volume. Cutting it is inaudible and frees that room.
+ *  - **200-500 Hz, +2 dB; 500-800 Hz, +1 dB.** The lowest region the
+ *    driver still reproduces: body and the felt part of bass lines. It is
+ *    paid for by the excursion freed above.
+ *  - **800 Hz-3 kHz, 0.** The voice stays exactly at bypass level.
+ *  - **4-6 kHz, -0.5 dB.** The front-chamber/port resonance region, where
+ *    phone speakers turn harsh at top volume (DXOMARK S23/S24 Ultra,
+ *    Zenfone 10 reviews).
+ *  - **10 kHz +1.5, 16 kHz +1 dB.** Air, cheap for a micro-driver (tiny
+ *    excursion) and what makes the change easy to hear.
+ *
+ * On the level-match weights the curve sums to -1.0 dB, so it never makes
+ * the wired-style input trim fire; at less than full volume the lifts are
+ * a real, audible gain. OEM speaker processing (vivo Super Audio, Dolby,
+ * Dirac, MediaTek BesLoudness) runs as well and is not visible from here.
+ *
+ * Not voiced by ear yet: needs an A/B on the phone speaker.
+ */
+//                                              25     40    63    100  160  250  400  630   1k 1.6k 2.5k    4k  6.3k  10k  16k
+internal val PHONE_SPEAKER_CURVE_DB = floatArrayOf(-12f, -10f, -7f, -3f, 0f, 2f, 2f, 1f, 0f, 0f, 0f, -0.5f, -0.5f, 1.5f, 1f)
+
+/**
+ * How much of the user's Crossfeed strength slider to actually apply, by
+ * headphone type. Crossfeed only ever runs on Iem/OnEar/OverEar/General (see
+ * NoequDspService.isHeadphoneRoute) — CompactSpeaker/HomeSpeaker never reach
+ * this, they're gated out before it's read.
+ *
+ * The three real headphone types differ in how much of a problem Crossfeed is
+ * actually solving:
+ *  - **IEM**: a sealed ear-canal insert gives near-total isolation between
+ *    channels — the hardest-panned, most "inside your head" presentation of
+ *    any type, and the one Crossfeed helps most. Full strength.
+ *  - **On-ear**: light seal, some but not much natural leakage. Slightly
+ *    reduced, on the same reasoning as over-ear, just less of it.
+ *  - **Over-ear**: often a looser seal, and many flagship designs are
+ *    deliberately open-back, which lets a little of each channel reach the
+ *    opposite ear acoustically already. Applying full Crossfeed on top of
+ *    that natural leakage is what "flat/veiled" over-ear Crossfeed complaints
+ *    trace back to — the fix is asking for less, not turning it off.
+ *  - **General**: no device-specific information, so no scaling — exactly
+ *    what the slider says.
+ */
+fun DeviceType.crossfeedFactor(): Float = when (this) {
+    DeviceType.Iem -> 1.0f
+    DeviceType.OnEar -> 0.85f
+    DeviceType.OverEar -> 0.7f
+    else -> 1.0f
 }

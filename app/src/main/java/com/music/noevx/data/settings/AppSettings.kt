@@ -345,8 +345,9 @@ object AppSettings {
     val equalizerPreset = MutableStateFlow(EqualizerPreset.FLAT)
 
     /**
-     * Noequ engine (ported, used with permission — see
-     * playback/noequ/PERMISSION.md): whether it replaces the in-player
+     * JadOO DSP engine (GPL-3.0 — see playback/noequ/ATTRIBUTION.md;
+     * setting names keep their historical noequ* prefix so saved
+     * presets survive): whether it replaces the in-player
      * equaliser, and its 15-band gains in dB, low to high. Default off, so
      * existing installs keep the equaliser they already had until the user
      * turns noequ on in the EQ screen.
@@ -388,6 +389,9 @@ object AppSettings {
     /** DeviceType enum name + quality tier, driving the extension scalings and correction curve. */
     val noequDeviceType = MutableStateFlow("General")
     val noequDeviceQuality = MutableStateFlow(0.5f)
+    /** JadOO input/output gain in dB, -12..+12; 0 is the old behaviour. */
+    val noequPreGainDb = MutableStateFlow(0f)
+    val noequPostGainDb = MutableStateFlow(0f)
     /**
      * Runtime only, never persisted: whether the engine is actually
      * attached right now, as last reported by PlaybackService. The EQ
@@ -906,6 +910,8 @@ object AppSettings {
         noequPreciseGainStaging.value = prefs.getBoolean(KEY_NOEQU_PRECISE_GAIN_STAGING, true)
         noequDeviceType.value = prefs.getString(KEY_NOEQU_DEVICE_TYPE, "General") ?: "General"
         noequDeviceQuality.value = prefs.getFloat(KEY_NOEQU_DEVICE_QUALITY, 0.5f).coerceIn(0f, 1f)
+        noequPreGainDb.value = prefs.getFloat(KEY_NOEQU_PRE_GAIN_DB, 0f).coerceIn(-12f, 12f)
+        noequPostGainDb.value = prefs.getFloat(KEY_NOEQU_POST_GAIN_DB, 0f).coerceIn(-12f, 12f)
         playbackSpeed.value = prefs.getFloat(KEY_SPEED, 1.0f)
         themeMode.value = runCatching {
             ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: "DARK")
@@ -1296,6 +1302,8 @@ object AppSettings {
             KEY_NOEQU_LOUDNESS_AMOUNT -> noequLoudnessAmount.value = value
             KEY_NOEQU_LOUDNESS_REFERENCE -> noequLoudnessReference.value = value
             KEY_NOEQU_DEVICE_QUALITY -> noequDeviceQuality.value = value
+            KEY_NOEQU_PRE_GAIN_DB -> noequPreGainDb.value = value.coerceIn(-12f, 12f)
+            KEY_NOEQU_POST_GAIN_DB -> noequPostGainDb.value = value.coerceIn(-12f, 12f)
             else -> return
         }
         prefs.edit().putFloat(key, value).apply()
@@ -2149,6 +2157,8 @@ object AppSettings {
     const val KEY_NOEQU_PRECISE_GAIN_STAGING = "noequ_precise_gain_staging"
     const val KEY_NOEQU_DEVICE_TYPE = "noequ_device_type"
     const val KEY_NOEQU_DEVICE_QUALITY = "noequ_device_quality"
+    const val KEY_NOEQU_PRE_GAIN_DB = "noequ_pre_gain_db"
+    const val KEY_NOEQU_POST_GAIN_DB = "noequ_post_gain_db"
     private const val KEY_SPEED = "playback_speed"
     private const val KEY_THEME = "theme_mode"
     private const val KEY_AUTOPLAY = "autoplay"

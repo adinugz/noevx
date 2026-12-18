@@ -6974,6 +6974,8 @@ class PlaybackService : MediaLibraryService() {
                 AppSettings.noequPreciseGainStaging,
                 AppSettings.noequDeviceType,
                 AppSettings.noequDeviceQuality,
+                AppSettings.noequPreGainDb,
+                AppSettings.noequPostGainDb,
             ) { }.collect {
                 applyEqualizer()
             }
@@ -7183,6 +7185,9 @@ class PlaybackService : MediaLibraryService() {
                 mobileBassExtension = DeviceType.CompactSpeaker.bassExtension(deviceQuality),
                 sbcConditioning = sbcActive,
                 preciseGainStaging = AppSettings.noequPreciseGainStaging.value,
+                bluetoothRoute = isBluetoothRoute,
+                preGainDb = AppSettings.noequPreGainDb.value,
+                postGainDb = AppSettings.noequPostGainDb.value,
             ),
         )
         // The EQ screen's "On" reads this, so a failed attach shows as a
