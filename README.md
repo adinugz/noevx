@@ -7,13 +7,13 @@
 *Masih dalam tahap beta. Laporan bug sangat membantu.*
 
 <p>
-<a href="https://noevx.noenu.my.id"><img height="32" src="https://img.shields.io/badge/release-1.12.2--beta-57C9C0?style=flat-square" alt="Release"></a>
-<a href="LICENSE"><img height="32" src="https://img.shields.io/badge/license-GPL--3.0-57C9C0?style=flat-square" alt="License"></a>
+<a href="https://noevx.noenu.my.id"><img height="40" src="https://img.shields.io/badge/release-1.12.2--beta-57C9C0?style=flat-square" alt="Release"></a>
+<a href="LICENSE"><img height="40" src="https://img.shields.io/badge/license-GPL--3.0-57C9C0?style=flat-square" alt="License"></a>
 <br>
-<a href="https://noevx.noenu.my.id"><img height="32" src="https://img.shields.io/badge/website-noevx.noenu.my.id-57C9C0?style=flat-square" alt="Website"></a>
+<a href="https://noevx.noenu.my.id"><img height="40" src="https://img.shields.io/badge/website-noevx.noenu.my.id-57C9C0?style=flat-square" alt="Website"></a>
 <br>
-<a href="https://github.com/adinugz/noevx/issues/new"><img height="32" src="https://img.shields.io/badge/report_a_bug-GitHub-57C9C0?style=flat-square" alt="Report a bug"></a>
-<a href="https://noevx.noenu.my.id/feedback"><img height="32" src="https://img.shields.io/badge/report_a_bug-web-57C9C0?style=flat-square" alt="Report a bug"></a>
+<a href="https://github.com/adinugz/noevx/issues/new"><img height="40" src="https://img.shields.io/badge/report_a_bug-GitHub-57C9C0?style=flat-square" alt="Report a bug"></a>
+<a href="https://noevx.noenu.my.id/feedback"><img height="40" src="https://img.shields.io/badge/report_a_bug-web-57C9C0?style=flat-square" alt="Report a bug"></a>
 </p>
 
 </div>
