@@ -1,19 +1,19 @@
 <div align="center">
 
-<img src="docs/banner.png" alt="noevx" width="100%"/>
+<img height="28" src="docs/banner.png" alt="noevx" width="100%"/>
 
 **Pemutar musik Android dengan tampilan Liquid Glass dan katalog YouTube Music.**
 
 *Masih dalam tahap beta. Laporan bug sangat membantu.*
 
 <p>
-<a href="https://noevx.noenu.my.id"><img src="https://img.shields.io/badge/release-1.12.2--beta-57C9C0?style=for-the-badge&labelColor=0d1117" alt="Release"></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-57C9C0?style=for-the-badge&labelColor=0d1117" alt="License"></a>
+<a href="https://noevx.noenu.my.id"><img height="28" src="https://img.shields.io/badge/release-1.12.2--beta-57C9C0?style=flat-square" alt="Release"></a>
+<a href="LICENSE"><img height="28" src="https://img.shields.io/badge/license-GPL--3.0-57C9C0?style=flat-square" alt="License"></a>
 <br>
-<a href="https://noevx.noenu.my.id"><img src="https://img.shields.io/badge/website-noevx.noenu.my.id-57C9C0?style=for-the-badge&labelColor=0d1117" alt="Website"></a>
+<a href="https://noevx.noenu.my.id"><img height="28" src="https://img.shields.io/badge/website-noevx.noenu.my.id-57C9C0?style=flat-square" alt="Website"></a>
 <br>
-<a href="https://github.com/adinugz/noevx/issues/new"><img src="https://img.shields.io/badge/report_a_bug-GitHub-57C9C0?style=for-the-badge&labelColor=0d1117" alt="Report a bug"></a>
-<a href="https://noevx.noenu.my.id/feedback"><img src="https://img.shields.io/badge/report_a_bug-web-57C9C0?style=for-the-badge&labelColor=0d1117" alt="Report a bug"></a>
+<a href="https://github.com/adinugz/noevx/issues/new"><img height="28" src="https://img.shields.io/badge/report_a_bug-GitHub-57C9C0?style=flat-square" alt="Report a bug"></a>
+<a href="https://noevx.noenu.my.id/feedback"><img height="28" src="https://img.shields.io/badge/report_a_bug-web-57C9C0?style=flat-square" alt="Report a bug"></a>
 </p>
 
 </div>
