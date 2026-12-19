@@ -7,7 +7,7 @@
 *Masih dalam tahap beta. Laporan bug sangat membantu.*
 
 <p>
-<a href="https://github.com/adinugz/noevx/releases/tag/v1.12.3-beta"><img height="28" src="https://img.shields.io/badge/release-1.12.2--beta-57C9C0?style=flat-square" alt="Release"></a>
+<a href="https://noevx.noenu.my.id"><img height="28" src="https://img.shields.io/github/v/release/adinugz/noevx?style=flat-square&color=57C9C0&label=release" alt="Release"></a>
 <a href="LICENSE"><img height="28" src="https://img.shields.io/badge/license-GPL--3.0-57C9C0?style=flat-square" alt="License"></a>
 <br>
 <a href="https://noevx.noenu.my.id"><img height="28" src="https://img.shields.io/badge/website-noevx.noenu.my.id-57C9C0?style=flat-square" alt="Website"></a>
