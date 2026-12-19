@@ -54,4 +54,4 @@ noevx berlisensi **GPL-3.0**. Lihat berkas [LICENSE](LICENSE) untuk keterangan l
 - **Copyleft:** bebas dipakai, dipelajari, dibagikan, dan dimodifikasi di bawah GPL-3.0, dengan kredit tetap dicantumkan dan kode sumber dibagikan dengan lisensi yang sama.
 - **Tanpa garansi:** disediakan apa adanya, tanpa garansi dalam bentuk apa pun.
 
-Terima kasih kepada [Metrolist](https://github.com/metrolistgroup/metrolist), [Mochy Music](https://github.com/realidkroo/Mochy-Music), [Convx](https://github.com/cosmictaserdev-creator/Convx), [Dial](https://github.com/shteeeb/Dial), [InnerTubeX](https://github.com/MetrolistGroup/innertubex), [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass), [Monochrome](https://github.com/monochrome-music/monochrome), [LRCLIB](https://lrclib.net), [Glyphmind](https://github.com/nyxiereal/glyphmind), [JadOO DSP](https://github.com/rudrakshchatterjee3-creator/Jadoo-DSP), dan [Haze](https://github.com/chrisbanes/haze), serta para pengembang lain yang karyanya membantu proyek ini.
+Terima kasih kepada seluruh pengembang dan komunitas open-source yang karya serta idenya telah membantu dan menginspirasi proyek ini.
