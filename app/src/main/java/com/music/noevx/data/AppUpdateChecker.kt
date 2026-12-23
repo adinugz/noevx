@@ -84,8 +84,12 @@ object AppUpdateChecker {
                 ?.takeIf { it.isNotBlank() } ?: return@runCatching
             val versionCode = feed["versionCode"]?.jsonPrimitive?.contentOrNull
                 ?.toIntOrNull() ?: return@runCatching
-            val apkUrl = feed["apkUrl"]?.jsonPrimitive?.contentOrNull
-                ?.takeIf { it.isNotBlank() } ?: return@runCatching
+            val arm64Url = feed["apkUrl"]?.jsonPrimitive?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+            val universalUrl = feed["apkUrlUniversal"]?.jsonPrimitive?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+            val apkUrl = chooseApkUrl(Build.SUPPORTED_ABIS.toList(), arm64Url, universalUrl)
+                ?: return@runCatching
             val notes = feed["notes"]?.jsonArray
                 ?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf { s -> s.isNotBlank() } }
                 ?.joinToString("\n\n")?.takeIf { it.isNotBlank() }
@@ -93,6 +97,23 @@ object AppUpdateChecker {
                 _available.value = UpdateInfo(version, apkUrl, apkUrl, notes)
             }
         }
+    }
+
+    /**
+     * Which release asset this device can actually install. The arm64 APK
+     * only fits arm64-v8a — a 64-bit x86 emulator is "64-bit" too and
+     * still cannot install it — so anything without arm64-v8a gets the
+     * universal APK. A missing preferred URL falls back to the other
+     * one; both missing means no update is announced at all.
+     */
+    internal fun chooseApkUrl(
+        supportedAbis: List<String>,
+        arm64Url: String?,
+        universalUrl: String?,
+    ): String? = if ("arm64-v8a" in supportedAbis) {
+        arm64Url ?: universalUrl
+    } else {
+        universalUrl ?: arm64Url
     }
 
     /**

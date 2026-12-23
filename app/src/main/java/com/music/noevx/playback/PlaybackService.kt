@@ -664,6 +664,14 @@ class PlaybackService : MediaLibraryService() {
     /** Last sampled position of the playing track, in seconds. */
     private var lastPositionSeconds = 0L
 
+    /**
+     * Duration of that same track, sampled beside the position so the
+     * outgoing track's skip verdict can use the half-duration rule —
+     * by transition time the player already belongs to the new item.
+     * 0 when the duration is not known yet.
+     */
+    private var lastDurationSeconds = 0L
+
     /** When the current track was chosen, for the time-to-first-audio log. */
     private var trackSelectedAt: Long? = null
 
@@ -1046,6 +1054,7 @@ class PlaybackService : MediaLibraryService() {
                 // a full, deliberate listen is the one recorded as abandoned.
                 PlaybackTracker.onPlaybackFinished(lastPositionSeconds)
                 lastPositionSeconds = 0
+                lastDurationSeconds = 0
                 // The last track finished with nothing after it, so no
                 // transition will ever close it out. Scrobble it now.
                 val lastSong = listenBrainzSong
@@ -3518,8 +3527,9 @@ class PlaybackService : MediaLibraryService() {
 
         // currentPosition already belongs to the new item by now, so
         // the outgoing track is closed out on the last sampled value.
-        PlaybackTracker.onTrackChanged(lastPositionSeconds)
+        PlaybackTracker.onTrackChanged(lastPositionSeconds, lastDurationSeconds)
         lastPositionSeconds = 0
+        lastDurationSeconds = 0
 
         // Scrobbling: stop old song, start new song
         scrobbleManager?.onSongStop()
@@ -6277,6 +6287,8 @@ class PlaybackService : MediaLibraryService() {
                 val player = this@PlaybackService.player
                 if (player != null && player.isPlaying) {
                     lastPositionSeconds = player.currentPosition / 1000
+                    lastDurationSeconds =
+                        player.duration.takeIf { it > 0 }?.div(1000) ?: 0L
                     player.currentMediaItem?.mediaId?.let {
                         PlaybackTracker.onProgress(it, lastPositionSeconds)
                     }

@@ -780,6 +780,10 @@ private fun HomeHeroPage(
         item.videoId == currentSong.videoId
     val isSong = item.videoId != null
     val artModel = item.thumbnailUrl.artworkAt(HEADER_ART_PX)
+    // Lapisan blur di bawah menggambar cover yang sama lalu memblur 14dp;
+    // separuh resolusi tidak terlihat bedanya sesudah blur, decode-nya
+    // seperempat piksel.
+    val blurArtModel = item.thumbnailUrl.artworkAt(HEADER_ART_PX / 2)
 
     // 7. Canvas: klip looping buat kartu ini lewat jalur player
     // (rememberCanvasArtwork: guard animatedCanvas + metered + cache repo 64,
@@ -797,7 +801,14 @@ private fun HomeHeroPage(
     } else {
         null
     }
-    val canvas = if (visible && heroSong != null) rememberCanvasArtwork(heroSong) else null
+    // Perf: lookup hanya kartu settled. Tetangga yang ikut terkomposisi
+    // (beyondViewportPageCount = 1) cukup cover diam — sebelumnya mereka
+    // ikut mencari canvas padahal player-nya tidak pernah di-mount.
+    val canvas = if (visible && isSettledPage && heroSong != null) {
+        rememberCanvasArtwork(heroSong)
+    } else {
+        null
+    }
     // B. Hanya kartu yang tampil yang boleh di-tap (offset < 0.5).
     // 9. Kecuali di peek: kartu berdampingan, tidak menumpuk, jadi kartu yang
     // mengintip pun boleh di-tap langsung untuk memutar lagunya sendiri.
@@ -879,7 +890,7 @@ private fun HomeHeroPage(
                             .blur(HERO_BLUR_RADIUS),
                     ) {
                         AsyncImage(
-                            model = artModel,
+                            model = blurArtModel,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),

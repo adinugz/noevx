@@ -139,13 +139,14 @@ object PlaybackTracker {
      * watched time is flushed before it is dropped, so a track skipped at the
      * two-minute mark is reported as two minutes rather than lost.
      *
-     * A track left within its first thirty seconds also counts as a skip
-     * for the home refresh signal — see [ListeningSignals].
+     * A track left within its first thirty seconds and before half its
+     * duration also counts as a skip for the home refresh signal — see
+     * [ListeningSignals.isSkip].
      */
-    fun onTrackChanged(positionSeconds: Long) {
+    fun onTrackChanged(positionSeconds: Long, durationSeconds: Long = 0L) {
         val closing = session ?: return
         session = null
-        if (positionSeconds < ListeningSignals.SKIP_WITHIN_SECONDS) {
+        if (ListeningSignals.isSkip(positionSeconds, durationSeconds)) {
             ListeningSignals.recordSkip(closing.videoId)
         }
         scope.launch(TrackLog.about(closing.videoId)) {

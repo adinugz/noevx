@@ -36,6 +36,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.LazyListState
 import com.music.noevx.ui.components.ShelfRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -135,6 +136,23 @@ import com.music.noevx.ui.player.MeshPalette
 /** How far the Listen now heading and feed sit above the shared top inset. */
 private val HOME_TITLE_LIFT = 28.dp
 
+
+/**
+ * Stable lazy keys for a shelf row: the item's own identity, with an
+ * occurrence suffix so a shelf that legitimately repeats a track does
+ * not hand Compose two identical keys. Without keys a refresh that
+ * reorders the shelf rebinds every card by position instead of reusing
+ * the card that already shows that cover.
+ */
+private fun shelfItemKeys(items: List<ShelfItem>): List<String> {
+    val seen = HashMap<String, Int>()
+    return items.map { item ->
+        val base = item.videoId ?: item.browseId ?: "${item.title}|${item.subtitle}"
+        val occurrence = seen.getOrDefault(base, 0)
+        seen[base] = occurrence + 1
+        if (occurrence == 0) base else "$base#$occurrence"
+    }
+}
 
 internal fun List<ShelfItem>.playingItemMatcher(song: Song?): (ShelfItem) -> Boolean {
     song ?: return { false }
@@ -1175,12 +1193,13 @@ private fun RecentShelf(
         } else {
             BoxWithConstraints {
                 val cardWidth = heroCardWidth(maxWidth)
+                val itemKeys = remember(shelf.items) { shelfItemKeys(shelf.items) }
                 ShelfRow(
                     contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     state = shelfStateFor?.invoke(shelf.title) ?: rememberLazyListState(),
                 ) {
-                    items(shelf.items) { item ->
+                    itemsIndexed(shelf.items, key = { index, _ -> itemKeys[index] }) { _, item ->
                         HeroCard(
                             item = item,
                             onClick = { onItemClick(item) },
@@ -1622,12 +1641,13 @@ private fun HeroShelf(
         // into a height, so the card keeps its shape however it was arrived at.
         BoxWithConstraints {
             val cardWidth = heroCardWidth(maxWidth)
+            val itemKeys = remember(shelf.items) { shelfItemKeys(shelf.items) }
             ShelfRow(
                 state = shelfStateFor?.invoke(shelf.title) ?: rememberLazyListState(),
                 contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                items(shelf.items) { item ->
+                itemsIndexed(shelf.items, key = { index, _ -> itemKeys[index] }) { _, item ->
                     HeroCard(
                         item = item,
                         onClick = { onItemClick(item) },
@@ -1727,13 +1747,14 @@ internal fun Shelf(
     Column(Modifier.padding(bottom = 26.dp)) {
         SectionHeader(shelf.title, shelf.subtitle)
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
+        val itemKeys = remember(shelf.items) { shelfItemKeys(shelf.items) }
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             state = shelfStateFor?.invoke(shelf.title) ?: rememberLazyListState(),
         ) {
             leadingCard?.let { card -> item(key = "leading") { card() } }
-            items(shelf.items) { item ->
+            itemsIndexed(shelf.items, key = { index, _ -> itemKeys[index] }) { _, item ->
                 ShelfCard(
                     item = item,
                     onClick = { onItemClick(item) },

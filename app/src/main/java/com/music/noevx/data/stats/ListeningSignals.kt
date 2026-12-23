@@ -14,12 +14,12 @@ import kotlinx.serialization.json.Json
  * of what to keep out of its rows — the Mochy `ListeningSignals` idea in
  * Noevx's shape.
  *
- * A **skip** is a track left within its first thirty seconds — the
- * listener moved on before it had a chance. A **finished** play is a
- * track that ran to its end after at least thirty seconds of listening.
- * (The thirty-second floor on both is the whole rule at this stage:
- * the half-duration check Mochy pairs with it needs the outgoing
- * track's duration at the call site, which is a later refinement.)
+ * A **skip** is a track left within its first thirty seconds AND
+ * before half its duration — the listener moved on before it had a
+ * chance. The half-duration half matters for short tracks: leaving a
+ * 40-second song at second 25 is most of the song, not a skip. A
+ * **finished** play is a track that ran to its end after at least
+ * thirty seconds of listening.
  *
  * [PlaybackTracker] records the events; [MainViewModel] reads the
  * counts and decides when they are worth a refresh. Counts reset when
@@ -42,6 +42,16 @@ object ListeningSignals {
 
     /** A track that ran at least this long before ending counts as finished. */
     const val FINISHED_AFTER_SECONDS = 30L
+
+    /**
+     * Whether leaving at [positionSeconds] of a [durationSeconds] track
+     * counts as a skip: inside the first thirty seconds and before the
+     * halfway mark. An unknown duration (0) keeps the old thirty-second
+     * rule on its own.
+     */
+    fun isSkip(positionSeconds: Long, durationSeconds: Long): Boolean =
+        positionSeconds < SKIP_WITHIN_SECONDS &&
+            (durationSeconds <= 0 || positionSeconds * 2 < durationSeconds)
 
     /** One skipped track, as the recommender remembers it. */
     @Serializable
