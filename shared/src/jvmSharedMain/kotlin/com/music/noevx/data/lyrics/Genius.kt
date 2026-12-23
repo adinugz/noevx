@@ -163,7 +163,7 @@ object Genius {
         }.getOrNull()
     }
 
-    private fun bestMatch(
+    fun bestMatch(
         candidates: List<JsonObject>,
         targetTitle: String,
         targetArtist: String,
@@ -180,7 +180,10 @@ object Genius {
             val titleMatches = normTitle.isNotBlank() && (title == normTitle || title.contains(normTitle) || normTitle.contains(title))
             val artistMatches = normArtist.isNotBlank() && (artist == normArtist || artist.contains(normArtist) || normArtist.contains(artist))
 
-            if (!titleMatches && !artistMatches) return@mapNotNull null
+            // Artist alone is never enough: Genius search happily returns
+            // another song by the same artist, and wrong lyrics are worse
+            // than none. Artist only raises the score once title matches.
+            if (!titleMatches) return@mapNotNull null
 
             if (title == normTitle) score += 50
             else if (titleMatches) score += 25

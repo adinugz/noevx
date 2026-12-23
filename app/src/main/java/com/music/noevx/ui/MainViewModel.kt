@@ -868,6 +868,57 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _detailStack = MutableStateFlow<List<DetailPage>>(emptyList())
     val detailStack: StateFlow<List<DetailPage>> = _detailStack.asStateFlow()
 
+    /**
+     * Playlists already containing the picker's target track, by playlist id.
+     * Only positive answers are published — unknown and absent look the same
+     * in the sheet, which is the honest rendering of a check that is still
+     * running or was never made.
+     */
+    private val _playlistsContaining = MutableStateFlow<Set<String>>(emptySet())
+    val playlistsContaining: StateFlow<Set<String>> = _playlistsContaining.asStateFlow()
+
+    /** Membership answers already paid for, keyed playlistId to videoId. */
+    private val membershipCache = mutableMapOf<Pair<String, String>, Boolean>()
+    private var membershipJob: Job? = null
+
+    /**
+     * Fills [playlistsContaining] for [song] without ever blocking the
+     * picker: open playlist pages and the cache answer immediately, the
+     * rest are fetched one at a time, capped, with a pause between them —
+     * a burst of parallel playlist reads is what YouTube rate-limits.
+     * Playlists past the cap stay unmarked rather than guessed.
+     */
+    fun checkPlaylistMembership(song: Song, playlists: List<UserPlaylist>) {
+        membershipJob?.cancel()
+        val known = mutableSetOf<String>()
+        val pending = mutableListOf<UserPlaylist>()
+        for (playlist in playlists) {
+            val openSongs = (_detailStack.value.firstOrNull { it.browseId == playlist.browseId }
+                ?.songs as? UiState.Success)?.data
+            val cached = membershipCache[playlist.playlistId to song.videoId]
+            when {
+                openSongs != null -> {
+                    val inside = openSongs.any { it.videoId == song.videoId }
+                    membershipCache[playlist.playlistId to song.videoId] = inside
+                    if (inside) known += playlist.playlistId
+                }
+                cached == true -> known += playlist.playlistId
+                cached == null -> pending += playlist
+            }
+        }
+        _playlistsContaining.value = known
+        if (pending.isEmpty()) return
+        membershipJob = viewModelScope.launch {
+            for (playlist in pending.take(MAX_MEMBERSHIP_CHECKS)) {
+                val songs = YtMusicRepository.allSongs(playlist.browseId).getOrNull() ?: continue
+                val inside = songs.any { it.videoId == song.videoId }
+                membershipCache[playlist.playlistId to song.videoId] = inside
+                if (inside) _playlistsContaining.value += playlist.playlistId
+                delay(MEMBERSHIP_CHECK_PAUSE_MS)
+            }
+        }
+    }
+
     /** UI-side continuation fetches that can be handed to the playback service. */
     private val fillInJobs = mutableMapOf<String, Job>()
 
@@ -1274,7 +1325,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ?.songs as? UiState.Success)?.data
         val known = openSongs
             ?: YtMusicRepository.allSongs(playlist.browseId).getOrNull()
-        if (known?.any { it.videoId == song.videoId } == true) return AddOutcome.ALREADY_THERE
+        if (known?.any { it.videoId == song.videoId } == true) {
+            membershipCache[playlist.playlistId to song.videoId] = true
+            return AddOutcome.ALREADY_THERE
+        }
         return YtMusicRepository.addToPlaylist(playlist.playlistId, listOf(song.videoId)).fold(
             onSuccess = { added ->
                 libraryStale = true
@@ -1282,6 +1336,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // reachable from a row's own menu on it — so the track goes
                 // into it for the same reason [addSuggestedSong] does.
                 appendToOpenPlaylist(playlist.browseId, song, added[song.videoId])
+                membershipCache[playlist.playlistId to song.videoId] = true
                 AddOutcome.ADDED
             },
             onFailure = { AddOutcome.FAILED },
@@ -4095,6 +4150,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         /** How many Spotify tracks are looked up on YouTube Music at once. */
         private const val SPOTIFY_MATCH_PARALLELISM = 6
+
+        /** Playlist membership checks per picker opening; the rest stay unmarked. */
+        private const val MAX_MEMBERSHIP_CHECKS = 12
+        private const val MEMBERSHIP_CHECK_PAUSE_MS = 200L
 
         /**
          * How long a keystroke waits before the typeahead is asked about it.

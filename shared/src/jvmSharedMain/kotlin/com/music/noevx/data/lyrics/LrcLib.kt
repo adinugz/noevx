@@ -64,14 +64,51 @@ object LrcLib {
             .build()
         val body = get(url.toString()) ?: return null
         val hits = json.parseToJsonElement(body) as? JsonArray ?: return null
-        return hits.mapNotNull { it as? JsonObject }
-            .filter { it["syncedLyrics"]?.jsonPrimitive?.contentOrNull?.isNotBlank() == true }
-            .minByOrNull {
-                val d = it["duration"]?.jsonPrimitive?.doubleOrNull ?: 0.0
-                abs(d - seconds)
-            }
+        return selectSearchHit(hits, title, artist, seconds)
             ?.get("syncedLyrics")?.jsonPrimitive?.contentOrNull
     }
+
+    /**
+     * A fuzzy hit must still be this song: title and artist have to match
+     * (LRCLIB search returns near neighbours), and when the playing duration
+     * is known the hit may not drift more than [MAX_DURATION_DRIFT_SECONDS]
+     * from it — a different edit's lyrics would desync anyway.
+     */
+    fun selectSearchHit(
+        hits: JsonArray,
+        title: String,
+        artist: String,
+        seconds: Int,
+    ): JsonObject? = hits.mapNotNull { it as? JsonObject }
+        .filter { it["syncedLyrics"]?.jsonPrimitive?.contentOrNull?.isNotBlank() == true }
+        .filter { hit ->
+            val hitTitle = hit["trackName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val hitArtist = hit["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            nameMatches(hitTitle, title) && nameMatches(hitArtist, artist)
+        }
+        .filter { hit ->
+            if (seconds <= 0) return@filter true
+            val d = hit["duration"]?.jsonPrimitive?.doubleOrNull ?: return@filter false
+            abs(d - seconds) <= MAX_DURATION_DRIFT_SECONDS
+        }
+        .minByOrNull {
+            val d = it["duration"]?.jsonPrimitive?.doubleOrNull ?: 0.0
+            abs(d - seconds)
+        }
+
+    private fun nameMatches(candidate: String, target: String): Boolean {
+        val c = normalizeName(candidate)
+        val t = normalizeName(target)
+        if (t.isBlank()) return true
+        if (c.isBlank()) return false
+        return c == t || c.contains(t) || t.contains(c)
+    }
+
+    private fun normalizeName(value: String): String = value.lowercase()
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .trim()
+
+    private const val MAX_DURATION_DRIFT_SECONDS = 10.0
 
     private fun get(url: String): String? {
         val request = Request.Builder().url(url).header("User-Agent", AGENT).build()

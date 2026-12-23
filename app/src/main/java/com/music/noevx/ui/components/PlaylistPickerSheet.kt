@@ -94,6 +94,7 @@ fun PlaylistPickerSheet(
     modifier: Modifier = Modifier,
     song: Song? = null,
     startCreating: Boolean = false,
+    alreadyInIds: Set<String> = emptySet(),
 ) {
     var creating by remember { mutableStateOf(startCreating) }
     // By id rather than by value: the list is re-fetched under an open sheet,
@@ -163,6 +164,7 @@ fun PlaylistPickerSheet(
                         PlaylistRow(
                             playlist = playlist,
                             selected = ticked,
+                            alreadyIn = playlist.playlistId in alreadyInIds,
                             onClick = {
                                 selected = if (ticked) selected - playlist.playlistId else selected + playlist.playlistId
                             },
@@ -192,7 +194,7 @@ fun PlaylistPickerSheet(
 }
 
 @Composable
-private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -> Unit) {
+private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, alreadyIn: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -218,7 +220,15 @@ private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (playlist.subtitle.isNotBlank()) {
+            if (alreadyIn) {
+                Text(
+                    text = stringResource(R.string.song_already_in_playlist),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else if (playlist.subtitle.isNotBlank()) {
                 Text(
                     text = playlist.subtitle,
                     style = MaterialTheme.typography.bodyMedium,

@@ -3,7 +3,12 @@ package com.music.noevx
 import com.music.noevx.data.lyrics.LrcLib
 import com.music.noevx.data.lyrics.LyricLine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import com.music.noevx.data.lyrics.Megalobiz
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Test
 
 class LrcLibTest {
@@ -91,5 +96,41 @@ class LrcLibTest {
         assertEquals(listOf("earlier", "later"), lines.words())
         val sung = lines.filterNot { it.isGap }
         assertTrue(sung[0].timeMs < sung[1].timeMs)
+    }
+
+    @Test
+    fun `fuzzy hit must match title artist and duration`() {
+        val hits = Json.parseToJsonElement(
+            """[
+              {"trackName":"Other Song","artistName":"Hindia","duration":200,"syncedLyrics":"[00:01.00] wrong"},
+              {"trackName":"Evaluasi","artistName":"Hindia","duration":260,"syncedLyrics":"[00:01.00] far"},
+              {"trackName":"Evaluasi","artistName":"Hindia","duration":205,"syncedLyrics":"[00:01.00] right"}
+            ]""",
+        ).jsonArray
+        val hit = LrcLib.selectSearchHit(hits, "Evaluasi", "Hindia", 200)
+        assertEquals("205", hit?.get("duration")?.toString())
+    }
+
+    @Test
+    fun `fuzzy hit rejected when only artist matches`() {
+        val hits = Json.parseToJsonElement(
+            """[{"trackName":"Other Song","artistName":"Hindia","duration":200,"syncedLyrics":"[00:01.00] wrong"}]""",
+        ).jsonArray
+        assertNull(LrcLib.selectSearchHit(hits, "Evaluasi", "Hindia", 200))
+    }
+
+    @Test
+    fun `megalobiz skips first link when it is another song`() {
+        val html = """
+            <div>Hindia - Lainnya <a href="/lrc/maker/download/111">download</a></div>
+            <div>Hindia - Evaluasi <a href="/lrc/maker/download/222">download</a></div>
+        """.trimIndent()
+        assertEquals("/lrc/maker/download/222", Megalobiz.verifiedLrcPath(html, "Evaluasi", "Hindia"))
+    }
+
+    @Test
+    fun `megalobiz returns null when no link verifies`() {
+        val html = """<div>Hindia - Lainnya <a href="/lrc/maker/download/111">download</a></div>"""
+        assertNull(Megalobiz.verifiedLrcPath(html, "Evaluasi", "Hindia"))
     }
 }

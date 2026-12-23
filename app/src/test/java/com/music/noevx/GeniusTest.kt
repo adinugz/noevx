@@ -4,6 +4,10 @@ import com.music.noevx.data.lyrics.Genius
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -151,5 +155,25 @@ class GeniusTest {
         assertNotNull(lyrics3)
         assertNotNull(lyrics4)
         assertEquals(lyrics3, lyrics4)
+    }
+
+    @Test
+    fun `artist alone never matches a different title`() {
+        val candidates = Json.parseToJsonElement(
+            """[{"title":"Another Song","artist_names":"Queen","path":"/Queen-another-song-lyrics","url":"https://genius.com/x"}]""",
+        ).jsonArray.map { it.jsonObject }
+        assertNull(Genius.bestMatch(candidates, "Bohemian Rhapsody", "Queen"))
+    }
+
+    @Test
+    fun `title match wins and artist only raises score`() {
+        val candidates = Json.parseToJsonElement(
+            """[
+              {"title":"Bohemian Rhapsody","artist_names":"Someone Else","path":"/a","url":"https://genius.com/a"},
+              {"title":"Bohemian Rhapsody","artist_names":"Queen","path":"/b","url":"https://genius.com/b"}
+            ]""",
+        ).jsonArray.map { it.jsonObject }
+        val best = Genius.bestMatch(candidates, "Bohemian Rhapsody", "Queen")
+        assertEquals("https://genius.com/b", best?.get("url")?.toString()?.trim('"'))
     }
 }

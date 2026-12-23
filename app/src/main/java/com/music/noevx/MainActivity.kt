@@ -7372,6 +7372,10 @@ if (playlistTarget != null || creatingPlaylist) {
         playlistTarget = null
         creatingPlaylist = false
     }
+    val playlistsContaining by viewModel.playlistsContaining.collectAsStateWithLifecycle()
+    LaunchedEffect(target?.videoId, playlists) {
+        target?.let { viewModel.checkPlaylistMembership(it, playlists) }
+    }
     ModalBottomSheet(
         onDismissRequest = dismiss,
         containerColor = MaterialTheme.colorScheme.background,
@@ -7380,6 +7384,7 @@ if (playlistTarget != null || creatingPlaylist) {
             playlists = playlists,
             loading = playlistsLoading,
             song = target,
+            alreadyInIds = playlistsContaining,
             startCreating = target == null,
             onAdd = { picked ->
                 target?.let { song ->
