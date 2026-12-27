@@ -1,7 +1,9 @@
 package com.music.noevx.ui.components
 
+import android.graphics.Color
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,7 +18,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.music.noevx.data.monochrome.MonochromeService
@@ -42,9 +48,22 @@ fun MonochromeChallengeDialog(
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf("Quick check before playback") }
     var exchanging by remember { mutableStateOf(false) }
+    // The widget lives in a WebView, whose default white background and
+    // light Turnstile theme stood out as a white box inside the dark
+    // dialog. Match all three layers to the dialog: the page background,
+    // the WebView itself, and the widget's own theme.
+    val dialogColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val darkTheme = dialogColor.luminance() < 0.5f
+    val challengeHtml = remember(dialogColor, darkTheme) {
+        challengeHtml(
+            backgroundHex = "#%06X".format(dialogColor.toArgb() and 0xFFFFFF),
+            darkTheme = darkTheme,
+        )
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = dialogColor,
         title = { Text("Monochrome") },
         text = {
             Column {
@@ -57,9 +76,12 @@ fun MonochromeChallengeDialog(
                 AndroidView(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(90.dp),
+                        .height(90.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(dialogColor),
                     factory = { context ->
                         WebView(context).apply {
+                            setBackgroundColor(Color.TRANSPARENT)
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             addJavascriptInterface(
@@ -95,7 +117,7 @@ fun MonochromeChallengeDialog(
                             )
                             loadDataWithBaseURL(
                                 "https://monochrome.st/",
-                                CHALLENGE_HTML,
+                                challengeHtml,
                                 "text/html",
                                 "utf-8",
                                 null,
@@ -111,17 +133,24 @@ fun MonochromeChallengeDialog(
     )
 }
 
-/** The same widget Monochrome's challenge page renders, bridged to the app. */
-private const val CHALLENGE_HTML = """
+/**
+ * The same widget Monochrome's challenge page renders, bridged to the app,
+ * themed to sit inside the dialog instead of glowing white in it.
+ */
+private fun challengeHtml(backgroundHex: String, darkTheme: Boolean): String {
+    val colorScheme = if (darkTheme) "dark" else "light"
+    return """
 <!doctype html>
 <html><head><meta charset="utf-8" />
-<style>html,body{margin:0;background:transparent;overflow:hidden}</style>
+<meta name="color-scheme" content="$colorScheme" />
+<style>html,body{margin:0;background:$backgroundHex;color-scheme:$colorScheme;overflow:hidden}</style>
 </head><body><div id="w"></div>
 <script>
 window.onTurnstile = () => {
   const id = turnstile.render('#w', {
     sitekey: '0x4AAAAAAGmew3RJQYpSCpQZ',
     appearance: 'interaction-only',
+    theme: '$colorScheme',
     callback: (token) => NoevxChallenge.onToken(token),
     'error-callback': () => NoevxChallenge.onError(),
     'timeout-callback': () => turnstile.reset(id),
@@ -131,3 +160,4 @@ window.onTurnstile = () => {
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstile" async defer></script>
 </body></html>
 """
+}
