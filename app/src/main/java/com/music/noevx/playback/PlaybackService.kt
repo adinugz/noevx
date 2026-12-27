@@ -2897,10 +2897,15 @@ class PlaybackService : MediaLibraryService() {
         return history + listOf(current) + user + context + autoplay
     }
 
-    private fun boundedMediaItem(song: Song, canonicalIndex: Int, cycleId: Long): MediaItem {
+    private fun boundedMediaItem(
+        song: Song,
+        canonicalIndex: Int,
+        cycleId: Long,
+        entryId: String? = null,
+    ): MediaItem {
         val entry = song.copy(
             queueTier = QueueTier.CONTEXT,
-            queueEntryId = "window:${UUID.randomUUID()}",
+            queueEntryId = entryId ?: "window:${UUID.randomUUID()}",
         )
         return QueueShuffle.withQueueMetadata(
             entry.toMediaItem(),
@@ -5932,6 +5937,11 @@ class PlaybackService : MediaLibraryService() {
                     entry.song.copy(queueTier = QueueTier.CONTEXT),
                     canonicalIndex,
                     entry.cycleId ?: restoredWindow.cycleId,
+                    // Keep the persisted entry id: progress sampling only
+                    // accepts updates for the id stored beside the snapshot,
+                    // so a fresh id here would silently stop position saves
+                    // until the next full snapshot.
+                    entryId = entry.song.queueEntryId,
                 )
             }
         }

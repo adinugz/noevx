@@ -298,6 +298,37 @@ class BoundedContextPersistenceTest {
     }
 
     @Test
+    fun `progress keeps saving after restore with the persisted current entry id`() {
+        val source = QueueSource("Release", PlaybackSourceType.BROWSE, "release-1")
+        val canonical = List(4) { song("track-$it") }
+        val window = QueueWindow(4).startAt(1)
+        val state = state(
+            canonical,
+            source,
+            window.snapshot(),
+            entries = listOf(
+                entry("history", QueueTier.CONTEXT, 0, 0L),
+                entry("current", QueueTier.CONTEXT, 1, 0L),
+                entry("context-2", QueueTier.CONTEXT, 2, 0L),
+            ),
+            currentIndex = 1,
+            positionMs = 1_000L,
+            sourceSnapshot = context(canonical, source),
+        )
+
+        BoundedContextPersistence.saveImmediately(state)
+        val restored = requireNotNull(BoundedContextPersistence.load())
+        val projected = requireNotNull(BoundedContextPersistence.restoreProjection(restored))
+        val restoredCurrentId = projected.entries[projected.currentIndex].song.queueEntryId
+        assertEquals("current", restoredCurrentId)
+
+        // The restored player reports progress under the persisted entry id;
+        // sampling must accept it instead of freezing at the restored position.
+        BoundedContextPersistence.savePlaybackState(restoredCurrentId, 42_000L)
+        assertEquals(42_000L, requireNotNull(BoundedContextPersistence.load()).positionMs)
+    }
+
+    @Test
     fun `projection remains bounded for large canonical contexts`() {
         listOf(100, 1_000, 10_000).forEach { size ->
             val source = QueueSource("Large", PlaybackSourceType.BROWSE, "large")
