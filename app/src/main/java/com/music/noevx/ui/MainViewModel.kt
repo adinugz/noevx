@@ -28,6 +28,7 @@ import com.music.noevx.data.lyrics.EmbeddedLyrics
 import com.music.noevx.data.lyrics.LyricLine
 import com.music.noevx.data.lyrics.LyricsRepository
 import com.music.noevx.data.lyrics.LyricsSource
+import com.music.noevx.data.lyrics.lyricsResultIsCurrent
 import com.music.noevx.data.settings.AppSettings
 import com.music.noevx.data.innertube.Innertube
 import com.music.noevx.data.innertube.InnertubeParser
@@ -517,6 +518,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var lyricsGeneration = 0L
     private var selectedLyricsSource: LyricsSource? = null
 
+    /** Set by [reloadLyrics] so the next lookup bypasses the shared cache. */
+    private var forceNextLyricsLookup = false
+
     /**
      * What the loaded lyrics are for. Both the track *and* the settings that
      * chose them, so switching a source on or off re-runs the lookup rather
@@ -547,6 +551,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // previous track's state too: returning alone left lyricsChecked
         // false, so the player sat on "checking the lyric sheet" forever.
         if (videoId.startsWith("pod:")) {
+            // Invalidate the previous track's generation too: a shared
+            // lookup outlives its caller, and its provider reports must
+            // not land on the episode that replaced it.
+            lyricsGeneration += 1
             lyricsJob?.cancel()
             manualLyricsJobs.values.forEach(Job::cancel)
             manualLyricsJobs.clear()
@@ -579,6 +587,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         lyricsFor = key
         lyricsGeneration += 1
         val generation = lyricsGeneration
+        val forceRefresh = forceNextLyricsLookup
+        forceNextLyricsLookup = false
         currentLyricsRequest = LyricsRequest(videoId, title, artist, durationMs, album)
         selectedLyricsSource = null
         manualLyricsJobs.values.forEach(Job::cancel)
@@ -604,6 +614,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // this exact file, for this exact recording.
             if (localUri != null) {
                 EmbeddedLyrics.forUri(getApplication(), localUri)?.let { embedded ->
+                    if (!lyricsResultIsCurrent(generation, lyricsGeneration)) return@launch
                     _lyrics.value = embedded
                     // No source to name: what the file records is the lyrics,
                     // not which of the eight services they came from months ago.
@@ -617,6 +628,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 lyricsFor = null
                 return@launch
             }
+            // The UI waits at most [LYRICS_UI_DEADLINE_MS]: past that the
+            // panel settles as unavailable rather than spinning against
+            // the audio stream for bandwidth, while the shared lookup
+            // carries on and its answer is cached for the next ask.
             val found = LyricsRepository.lyrics(
                 videoId, title, artist, durationMs, album, sources,
                 AppSettings.lyricsSourceOrder.value, AppSettings.prioritizeSyllableSync.value,
@@ -625,7 +640,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     providerFinished(generation, source, result)
                 },
                 onSourceCancelled = { source -> providerCancelled(generation, source) },
+                deadlineMs = LYRICS_UI_DEADLINE_MS,
+                forceRefresh = forceRefresh,
             )
+            // A shared lookup can land after the track changed; its
+            // answer belongs to the previous song and must not render.
+            if (!lyricsResultIsCurrent(generation, lyricsGeneration)) return@launch
+            if (found != null) {
+                // A lookup joined from the service, or answered from
+                // cache, reports no per-provider states; record the
+                // winner so the source drawer still names it.
+                lyricsProviderResults[found.source] = found
+                _lyricsProviderStates.update {
+                    it + (found.source to LyricsProviderState.FOUND)
+                }
+            }
             val selected = selectedLyricsSource?.let(lyricsProviderResults::get) ?: found
             _lyrics.value = selected?.lines
             _lyricsSource.value = selected?.source
@@ -649,6 +678,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun reloadLyrics() {
         val request = currentLyricsRequest ?: return
         lyricsFor = null
+        forceNextLyricsLookup = true
         loadLyrics(
             videoId = request.videoId,
             title = request.title,
@@ -689,7 +719,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         if (manualLyricsJobs[source]?.isActive == true) return
         manualLyricsJobs[source] = viewModelScope.launch {
-            LyricsRepository.lyrics(
+            // A tap is a deliberate ask: bypass any cached miss, and
+            // apply the return value itself — a cache hit or a deadline
+            // expiry reports nothing through the provider callbacks.
+            val found = LyricsRepository.lyrics(
                 videoId = request.videoId,
                 title = request.title,
                 artist = request.artist,
@@ -703,7 +736,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     providerFinished(generation, provider, result)
                 },
                 onSourceCancelled = { provider -> providerCancelled(generation, provider) },
+                deadlineMs = LYRICS_UI_DEADLINE_MS,
+                forceRefresh = true,
             )
+            if (!lyricsResultIsCurrent(generation, lyricsGeneration)) return@launch
+            if (found != null) {
+                providerFinished(generation, source, found)
+            } else if (_lyricsProviderStates.value[source] == LyricsProviderState.FETCHING) {
+                // Deadline passed with the shared lookup still running;
+                // if it lands, its provider report can still flip this
+                // to found. Until then the row must not spin forever.
+                providerFinished(generation, source, null)
+            }
         }
     }
 
@@ -4145,6 +4189,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         /** Per-addon budget for the Addons search tab; a slow addon is left out, not waited on. */
+        /**
+         * Longest the player waits for lyrics before settling as
+         * unavailable; the shared lookup itself carries on into the
+         * cache past this. Short enough that the panel does not spin
+         * through the intro competing with the stream, long enough for
+         * the ordinary providers to answer.
+         */
+        private const val LYRICS_UI_DEADLINE_MS = 8_000L
+
         private const val ADDON_SEARCH_TIMEOUT_MS = 12_000L
         private const val ADDON_SEARCH_LIMIT = 20
 

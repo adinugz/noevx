@@ -1,6 +1,5 @@
 package com.music.noevx.data.lyrics
 
-import com.music.noevx.data.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -10,7 +9,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.Request
 import kotlin.math.abs
 
 /**
@@ -25,7 +23,6 @@ import kotlin.math.abs
 object LrcLib {
 
     private const val BASE = "https://lrclib.net/api"
-    private const val AGENT = "noevx"
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -110,13 +107,13 @@ object LrcLib {
 
     private const val MAX_DURATION_DRIFT_SECONDS = 10.0
 
-    private fun get(url: String): String? {
-        val request = Request.Builder().url(url).header("User-Agent", AGENT).build()
-        Http.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            return response.body?.string()
-        }
-    }
+    /**
+     * Through the shared lyrics client, with its short call timeout —
+     * this used to go through the stream-oriented [com.music.noevx.data.Http]
+     * client, where a hung LRCLIB could hold the whole lookup open far
+     * past every other provider's deadline.
+     */
+    private fun get(url: String): String? = lyricsGet(url)
 
     /**
      * `[mm:ss.xx] words`. Metadata tags carry no timestamp and fall out on

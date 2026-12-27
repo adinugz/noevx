@@ -4,11 +4,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Where the player gets its lyrics.
@@ -103,10 +105,96 @@ object LyricsRepository {
         onSourceResult: ((LyricsSource, Result?) -> Unit)? = null,
         /** Lets callers turn a cancelled race loser back into "not fetched". */
         onSourceCancelled: ((LyricsSource) -> Unit)? = null,
-    ): Result? = coroutineScope {
+        /**
+         * Bounds how long this caller waits, not the lookup itself: past
+         * it the caller gets null while the shared lookup carries on into
+         * the cache. The player UI passes its deadline; background
+         * callers leave it open and take the answer whenever it lands.
+         */
+        deadlineMs: Long? = null,
+        /** Bypass a cached answer, for a manual reload. */
+        forceRefresh: Boolean = false,
+    ): Result? {
         val sequence = (order + LyricsSource.offered)
             .distinct()
             .filter { it in sources && !it.hidden }
+        if (sequence.isEmpty()) return null
+        // One lookup per track and settings, shared by every caller —
+        // the UI and the playback service asking together used to run
+        // the whole provider race twice. Only the first caller's
+        // provider callbacks are wired into the shared lookup; a caller
+        // that joins later, or is answered from cache, gets the result
+        // itself and no per-provider reports.
+        return lookups.get(
+            key = lookupKey(videoId, title, artist, durationMs, sequence, prioritizeSyllableSync, isrc),
+            deadlineMs = deadlineMs,
+            forceRefresh = forceRefresh,
+        ) {
+            lookup(
+                videoId, title, artist, durationMs, album, sequence,
+                prioritizeSyllableSync, isrc,
+                onSourceStarted, onSourceResult, onSourceCancelled,
+            )
+        }
+    }
+
+    /**
+     * The shared lookups and their answers; see [LyricsLookupCache]. Its
+     * scope is the repository's own, so no caller's cancellation — track
+     * change, UI deadline — can take a lookup down for the others.
+     */
+    private val lookups = LyricsLookupCache<Result>(
+        CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    )
+
+    /**
+     * What makes two asks the same lookup. A video id names the recording
+     * outright, so title, artist, album and the duration each caller
+     * happened to know are left out — the service can ask before the
+     * duration lands and must still join the UI's lookup, not start a
+     * second, worse-matched one. Without an id, the cleaned name and
+     * length are the identity. The settings that choose the answer are
+     * part of the key either way: changing them is a different question.
+     */
+    private fun lookupKey(
+        videoId: String,
+        title: String,
+        artist: String,
+        durationMs: Long,
+        sequence: List<LyricsSource>,
+        prioritizeSyllableSync: Boolean,
+        isrc: String?,
+    ): String {
+        val track = if (videoId.isNotBlank()) {
+            "id:${videoId.trim()}"
+        } else {
+            "name:${normalizeForKey(title.forLyricsSearch())}" +
+                "|${normalizeForKey(artist.artistForLyricsSearch())}" +
+                "|${(durationMs + 500) / 1000}"
+        }
+        val settings = sequence.joinToString(",") { it.name } +
+            "|syllable=$prioritizeSyllableSync" +
+            "|isrc=${isrc?.trim()?.uppercase().orEmpty()}"
+        return "$track|$settings"
+    }
+
+    private fun normalizeForKey(value: String): String = value.lowercase()
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .trim()
+
+    private suspend fun lookup(
+        videoId: String,
+        title: String,
+        artist: String,
+        durationMs: Long,
+        album: String?,
+        sequence: List<LyricsSource>,
+        prioritizeSyllableSync: Boolean,
+        isrc: String?,
+        onSourceStarted: ((LyricsSource) -> Unit)?,
+        onSourceResult: ((LyricsSource, Result?) -> Unit)?,
+        onSourceCancelled: ((LyricsSource) -> Unit)?,
+    ): LyricsLookupCache.Outcome<Result> = coroutineScope {
 
         // Every source but [SimpMusicLyrics] is asked for a name, and
         // YouTube's is not the name anyone catalogued. Cleaned once, here,
@@ -128,6 +216,10 @@ object LyricsRepository {
 
         // Genius is a plain text web scraper. To preserve bandwidth and avoid rate-limiting,
         // it starts lazily and is only contacted if all higher-priority synced sources miss.
+        // A provider that throws is a network-shaped miss, told apart
+        // from one that answered "nothing" so the cache retries the
+        // former sooner; see [LyricsLookupCache].
+        val sawFailure = AtomicBoolean(false)
         val racing: List<Pair<LyricsSource, Deferred<Result?>>> = sequence.map { source ->
             val startMode = if (source == LyricsSource.GENIUS) kotlinx.coroutines.CoroutineStart.LAZY else kotlinx.coroutines.CoroutineStart.DEFAULT
             source to async(Dispatchers.IO, start = startMode) {
@@ -150,6 +242,7 @@ object LyricsRepository {
                     onSourceCancelled?.invoke(source)
                     throw cancelled
                 } catch (_: Exception) {
+                    sawFailure.set(true)
                     onSourceResult?.invoke(source, null)
                     null
                 }
@@ -163,13 +256,20 @@ object LyricsRepository {
                 if (lineSynced != null && source == LyricsSource.GENIUS) continue
 
                 val found = runCatching { job.await() }.getOrNull() ?: continue
-                if (found.lines.any { it.isWordSynced }) return@coroutineScope found
+                if (found.lines.any { it.isWordSynced }) return@coroutineScope LyricsLookupCache.Outcome(found)
                 if (!prioritizeSyllableSync && found.lines.any { it.timeMs > 0 }) {
-                    return@coroutineScope found
+                    return@coroutineScope LyricsLookupCache.Outcome(found)
                 }
                 if (lineSynced == null) lineSynced = found
             }
-            lineSynced
+            LyricsLookupCache.Outcome(
+                lineSynced,
+                if (sawFailure.get()) {
+                    LyricsLookupCache.MissKind.NETWORK
+                } else {
+                    LyricsLookupCache.MissKind.NOT_FOUND
+                },
+            )
         } finally {
             // Whoever lost the race is no longer worth waiting on, and
             // coroutineScope will not return while they are still running.

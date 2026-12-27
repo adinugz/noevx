@@ -114,6 +114,7 @@ import com.music.noevx.data.YtMusicRepository
 import com.music.noevx.data.lyrics.EmbeddedLyrics
 import com.music.noevx.data.lyrics.LyricLine
 import com.music.noevx.data.lyrics.LyricsRepository
+import com.music.noevx.data.lyrics.lyricsResultIsCurrent
 import com.music.noevx.data.model.NOTIFICATION_ART_PX
 import com.music.noevx.data.model.PlaybackSourceType
 import com.music.noevx.data.model.SearchFilter
@@ -835,6 +836,9 @@ class PlaybackService : MediaLibraryService() {
 
     private var serviceLyricsJob: Job? = null
     private var serviceLyrics: List<LyricLine>? = null
+
+    /** Bumped per track, so a shared lookup landing late cannot render. */
+    private var serviceLyricsGeneration = 0L
     private var lastPublishedSubtitle: String? = null
     private var lyricsTickerJob: Job? = null
 
@@ -7563,14 +7567,21 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun loadLyricsForCurrentTrack() {
+        // Every track change invalidates the last lookup, and the last
+        // track's lines come down at once: the subtitle ticker reads
+        // [serviceLyrics] against whatever is playing now, so leaving
+        // them up would sing the previous song over this one. The
+        // shared lookup itself is not cancelled with the job below —
+        // the UI may still be waiting on the same one.
+        serviceLyricsGeneration += 1
+        val generation = serviceLyricsGeneration
+        serviceLyrics = null
         val currentSong = player?.currentMediaItem?.toSong() ?: run {
-            serviceLyrics = null
             stopLyricsTicker()
             return
         }
 
         if (!AppSettings.syncedLyrics.value || currentSong.isPodcastEpisode) {
-            serviceLyrics = null
             stopLyricsTicker()
             return
         }
@@ -7598,6 +7609,12 @@ class PlaybackService : MediaLibraryService() {
                 lines = found?.lines
             }
             withContext(Dispatchers.Main) {
+                if (!lyricsResultIsCurrent(generation, serviceLyricsGeneration)) {
+                    return@withContext
+                }
+                if (player?.currentMediaItem?.toSong()?.videoId != currentSong.videoId) {
+                    return@withContext
+                }
                 serviceLyrics = lines
                 if (player?.isPlaying == true) {
                     updateLyricSubtitle()
