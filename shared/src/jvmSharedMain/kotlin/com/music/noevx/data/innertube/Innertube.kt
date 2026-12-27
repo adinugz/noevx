@@ -100,7 +100,7 @@ object Innertube {
      * version moves every few days, and the one that matters is the one
      * [webRemixVersion] reports.
      */
-    private const val WEB_REMIX_VERSION = "1.20250101.01.00"
+    private const val WEB_REMIX_VERSION = "1.20261216.01.00"
 
     /**
      * Fresh WEB_REMIX version for anonymous podcast surfaces only, matching
