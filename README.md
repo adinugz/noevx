@@ -2,9 +2,9 @@
 
 ![noevx](docs/banner.png)
 
-**Pemutar musik Android dengan tampilan Liquid Glass dan katalog YouTube Music.**
+**An Android music player with a Liquid Glass look and the YouTube Music catalog.**
 
-*Masih dalam tahap beta. Laporan bug sangat membantu.*
+*Still in beta. Bug reports are very welcome.*
 
 <p>
 <a href="https://noevx.noenu.my.id"><img height="28" src="https://img.shields.io/github/v/release/adinugz/noevx?style=flat-square&color=57C9C0&label=release" alt="Release"></a>
@@ -19,39 +19,39 @@
 </div>
 
 > [!IMPORTANT]
-> noevx tidak berafiliasi dengan YouTube atau Google. Gunakan dengan risiko sendiri.
+> noevx is not affiliated with YouTube or Google. Use at your own risk.
 
 ---
 
-## Fitur
+## Features
 
 | | |
 |---|---|
-| **Katalog YouTube Music** | Cari dan putar lagu, album, artis, playlist, serta video. |
-| **Podcast** | Podcast YouTube dan RSS, dengan lanjut dengar dan kontrol kecepatan. |
-| **Dengar Bareng** | Dengarkan lagu yang sama bersama teman. |
-| **Lirik** | Lirik sinkron yang dapat dibagikan, lengkap dengan romanisasi dan terjemahan. |
-| **Wrapped** | Ringkasan kebiasaan mendengarkan Anda. |
-| **Gaya Aplikasi** | Pilihan tampilan Glass, Frost, dan Solid yang dapat disesuaikan. |
-| **Ekualiser bawaan** | Pengaturan suara langsung di aplikasi. |
-| **Latar belakang & offline** | Pemutaran di latar belakang, unduhan offline, dan pustaka lokal. |
+| **YouTube Music catalog** | Search and play songs, albums, artists, playlists, and videos. |
+| **Podcasts** | YouTube and RSS podcasts, with resume and playback speed control. |
+| **Listen Together** | Listen to the same song together with friends. |
+| **Lyrics** | Shareable synced lyrics, with romanization and translation. |
+| **Wrapped** | A summary of your listening habits. |
+| **App styles** | Adjustable Glass, Frost, and Solid looks. |
+| **Built-in equalizer** | Sound tuning right inside the app. |
+| **Background & offline** | Background playback, offline downloads, and a local library. |
 
-Akun Google tidak wajib. Dengar Bareng dan fitur akun lainnya memerlukan login.
+A Google account is optional. Listen Together and other account features require sign-in.
 
-## Unduh
+## Download
 
-Unduh APK terbaru melalui [situs noevx](https://noevx.noenu.my.id). Rilis melalui GitHub akan menyusul.
+Get the latest APK from the [noevx website](https://noevx.noenu.my.id) or [GitHub Releases](https://github.com/adinugz/noevx/releases).
 
-## Kode sumber
+## Source code
 
-Kode sumber noevx ada di repositori ini. Beberapa aset tidak disertakan, jadi APK hasil build sendiri bisa berbeda dari rilis resmi. [docs/ASSETS-HELD.md](docs/ASSETS-HELD.md)
+The noevx source code lives in this repository. Some assets are not included, so a self-built APK may differ from the official release. [docs/ASSETS-HELD.md](docs/ASSETS-HELD.md)
 
-## Lisensi
+## License
 
-noevx berlisensi **GPL-3.0**. Lihat berkas [LICENSE](LICENSE) untuk keterangan lengkap.
+noevx is licensed under **GPL-3.0**. See [LICENSE](LICENSE) for the full text.
 
-- **Karya turunan:** dimodifikasi dari [BitChord](https://github.com/kushagrasinghx/BitChord). Perubahan noevx © 2026 noenu dan kontributor.
-- **Copyleft:** bebas dipakai, dipelajari, dibagikan, dan dimodifikasi di bawah GPL-3.0, dengan kredit tetap dicantumkan dan kode sumber dibagikan dengan lisensi yang sama.
-- **Tanpa garansi:** disediakan apa adanya, tanpa garansi dalam bentuk apa pun.
+- **Derivative work:** modified from [BitChord](https://github.com/kushagrasinghx/BitChord). noevx changes © 2026 noenu and contributors.
+- **Copyleft:** free to use, study, share, and modify under GPL-3.0, with credit kept and source shared under the same license.
+- **No warranty:** provided as is, without warranty of any kind.
 
-Terima kasih kepada seluruh pengembang dan komunitas open-source yang karya serta idenya telah membantu dan menginspirasi proyek ini.
+Thanks to all the open-source developers and communities whose work and ideas helped and inspired this project.
