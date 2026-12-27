@@ -196,7 +196,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import com.music.noevx.data.model.durationMillis
 import com.music.noevx.data.scrobbling.LastFM
-import com.music.noevx.data.chat.ChatClient
 import com.music.noevx.data.settings.AppSettings
 import com.music.noevx.data.stats.ListeningStats
 import com.music.noevx.data.stats.ReplayPeriod
@@ -208,13 +207,9 @@ import com.music.noevx.ui.components.SpotifyImportAlert
 import com.music.noevx.ui.screens.SettingsCategory
 import com.music.noevx.ui.screens.WearOsScreen
 import com.music.noevx.ui.screens.AccountAndScrobblingScreen
-import com.music.noevx.ui.screens.AndaDay
-import com.music.noevx.ui.screens.AndaScreen
-import com.music.noevx.ui.screens.ChatScreen
 import com.music.noevx.ui.screens.EqualizerScreen
 import com.music.noevx.ui.screens.FeaturedArtist
 import com.music.noevx.ui.screens.HistoryScreen
-import com.music.noevx.ui.screens.PolaDengarScreen
 import com.music.noevx.ui.screens.InviteSheet
 import com.music.noevx.ui.screens.MixScreen
 import com.music.noevx.ui.screens.LibraryReplayEntry
@@ -732,9 +727,6 @@ private fun NoevxApp(
     var settingsSubScreen by rememberSaveable { mutableStateOf<String?>(null) }
     /** Settings category page open on top of the main Settings page, or null. */
     var settingsSection by rememberSaveable { mutableStateOf<String?>(null) }
-    // Pengaturan/Tentang/Akun dibuka dari tab Anda: back langsung balik ke
-    // Anda, bukan mampir halaman Pengaturan atau lompat ke Beranda.
-    var settingsFromAnda by rememberSaveable { mutableStateOf(false) }
     // Leaving Settings drops the category page with it: reopening Settings
     // always lands on the main page, never halfway down a category.
     LaunchedEffect(showSettings) { if (!showSettings) settingsSection = null }
@@ -742,11 +734,6 @@ private fun NoevxApp(
     var showSources by rememberSaveable { mutableStateOf(false) }
     val showListenTogetherState = rememberSaveable { mutableStateOf(false) }
     var showListenTogether by showListenTogetherState
-    // Chat 1-1 (v1): di-hoist dari ListenTogetherScreen supaya daftar chat
-    // bisa dibuka dari tab Anda juga, bukan cuma dari dalam party.
-    var chatPeer by remember { mutableStateOf<PartyMember?>(null) }
-    var chatListOpen by remember { mutableStateOf(false) }
-    var showPattern by rememberSaveable { mutableStateOf(false) }
     val libraryChipState = rememberSaveable {
         mutableStateOf(com.music.noevx.ui.screens.LibraryChip.ALL)
     }
@@ -1081,8 +1068,6 @@ private fun NoevxApp(
         }
     }
     val account by viewModel.account.collectAsStateWithLifecycle()
-    val unreadChats = rememberUnreadChats(signedIn, chatListOpen)
-    val andaStats = rememberAndaStats(selectedTab == TAB_ANDA)
     val selectedChannelName by viewModel.selectedChannelName.collectAsStateWithLifecycle()
     val customDisplayName by ListenTogether.nicknameState.collectAsStateWithLifecycle()
     // One display name for the whole app: the name chosen at onboarding —
@@ -1483,7 +1468,6 @@ private fun NoevxApp(
     val homeListState = rememberLazyListState()
     val exploreListState = rememberLazyListState()
     val libraryListState = rememberLazyListState()
-    val andaListState = rememberLazyListState()
     val podcastsListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
     val mixListState = rememberLazyListState()
@@ -1498,7 +1482,6 @@ private fun NoevxApp(
         else detailListStates.getOrPut(moodGenreKey) { LazyListState() }
         TAB_PODCASTS -> podcastsListState
         TAB_LIBRARY -> libraryListState
-        TAB_ANDA -> andaListState
         else -> homeListState
     }
 
@@ -3168,10 +3151,6 @@ private fun NoevxApp(
         BackHandler(enabled = showAccountScrobbling && !showSpotify) {
             showAccountScrobbling = false
             if (settingsSubScreen == "account_scrobbling") settingsSubScreen = null
-            if (settingsFromAnda) {
-                showSettings = false
-                settingsFromAnda = false
-            }
         }
         BackHandler(enabled = showSources) {
             showSources = false
@@ -3188,29 +3167,19 @@ private fun NoevxApp(
         BackHandler(enabled = showEqualizer) {
             showEqualizer = false
             if (settingsSubScreen == "equalizer") settingsSubScreen = null
-            if (settingsFromAnda) {
-                showSettings = false
-                settingsFromAnda = false
-            }
         }
         // One back step out of Settings, or out of any tab but Home, lands on
         // Home rather than exiting — only Home itself hands back to the system,
         // which is what actually closes/minimizes the app.
         BackHandler(enabled = showSettings && settingsSection != null && !showSpotify && !showAccountScrobbling && !showSources && !showListenTogether && !showWearOs && !showEqualizer && !showReplay) {
-            if (settingsFromAnda) {
-                showSettings = false
-                settingsFromAnda = false
-            } else {
-                settingsSection = null
-            }
+            settingsSection = null
         }
         BackHandler(enabled = showSettings && settingsSection == null && !showSpotify && !showAccountScrobbling && !showSources && !showListenTogether && !showWearOs && !showEqualizer && !showReplay) {
             showSettings = false
             // Only when Settings was the whole of what was on screen. Opened
             // over Replay or over a release page, closing it reveals that again
             // rather than throwing both away.
-            if (detail == null && !showReplay && !settingsFromAnda) selectedTab = TAB_HOME
-            settingsFromAnda = false
+            if (detail == null && !showReplay) selectedTab = TAB_HOME
         }
         BackHandler(
             enabled = detail == null && podcastDetail == null && podcastShowAll == null && !showSettings && !showAccountScrobbling && !showSpotify &&
@@ -3218,12 +3187,6 @@ private fun NoevxApp(
                 selectedTab != TAB_HOME,
         ) {
             selectedTab = TAB_HOME
-        }
-        // Chat 1-1: back menutup chat dulu, sebelum melempar ke tab Beranda.
-        BackHandler(enabled = showPattern) { showPattern = false }
-        BackHandler(enabled = chatListOpen || chatPeer != null) {
-            chatPeer = null
-            chatListOpen = false
         }
         // The real search screen is a layer over the discovery page, not a
         // tab of its own: system back closes it first, and only a second
@@ -4637,53 +4600,6 @@ private fun NoevxApp(
                             },
                             contentPadding = listPadding,
                         )
-                        TAB_ANDA -> AndaScreen(
-                            signedIn = signedIn,
-                            holderName = holderName,
-                            accountEmail = account?.email,
-                            accountThumbnailUrl = account?.thumbnailUrl,
-                            streakDays = andaStats.streakDays,
-                            todayMinutes = andaStats.todayMinutes,
-                            week = andaStats.week,
-                            weekTotalMinutes = andaStats.weekTotalMinutes,
-                            weekAverageMinutes = andaStats.weekAverageMinutes,
-                            topSongTitle = andaStats.topSongTitle,
-                            topSongArtist = andaStats.topSongArtist,
-                            unreadChats = unreadChats,
-                            onSignIn = { webSession = WebSessionMode.SIGN_IN },
-                            onOpenChatList = { /* chat pribadi diparkir */ },
-                            onOpenListenTogether = { showListenTogether = true },
-                            onOpenHistory = {
-                                showHistory = true
-                                viewModel.loadHistory()
-                            },
-                            onOpenPattern = { showPattern = true },
-                            onOpenReplay = {
-                                settingsSubScreen = "replay"
-                                replayLandingPage = ReplayStoryPage.INTRO
-                                showReplay = true
-                            },
-                            onOpenEqualizer = {
-                                settingsSubScreen = "equalizer"
-                                settingsFromAnda = true
-                                showEqualizer = true
-                            },
-                            onOpenAccount = {
-                                settingsSubScreen = "account_scrobbling"
-                                showAccountScrobbling = true
-                                settingsFromAnda = true
-                                showSettings = true
-                            },
-                            onOpenSettings = { settingsFromAnda = true; showSettings = true },
-                            onOpenAbout = {
-                                settingsSection = "ABOUT"
-                                settingsFromAnda = true
-                                showSettings = true
-                            },
-                            onLightStreak = { selectedTab = TAB_HOME },
-                            listState = andaListState,
-                            contentPadding = listPadding,
-                        )
                         else -> LibraryScreen(
                             chipState = libraryChipState,
                             signedIn = signedIn,
@@ -4802,20 +4718,6 @@ private fun NoevxApp(
                     },
                 )
 
-                // Chat 1-1 (v1): overlay layar penuh, di-hoist dari
-                // ListenTogetherScreen supaya bisa dibuka dari tab Anda juga,
-                // bukan cuma dari dalam party. Surface-nya opaque dan
-                // contentPadding-nya listPadding yang sama — persis yang
-                // bikin komposer nggak ketutup nav bar di QA.
-                ChatPatternOverlays(
-                    chatListOpen = chatListOpen,
-                    chatPeer = chatPeer,
-                    showPattern = showPattern,
-                    contentPadding = listPadding,
-                    onChatBack = { chatListOpen = false; chatPeer = null },
-                    onOpenParty = { showListenTogether = true },
-                    onPatternBack = { showPattern = false },
-                )
 
                 // The top-bar footprint is transparent on every page so the
                 // shared app-level gradient is continuous; its controls float
@@ -4863,9 +4765,6 @@ private fun NoevxApp(
 
                 FrostedTopBar(
                     title = when {
-                        showPattern -> stringResource(R.string.listening_pattern)
-                        chatPeer != null -> chatPeer?.displayName?.ifBlank { null } ?: stringResource(R.string.chat_title)
-                        chatListOpen -> stringResource(R.string.chat_title)
                         showSpotify && detail == null -> stringResource(R.string.spotify)
                         showHistory -> stringResource(R.string.history)
                         libraryShowAll != null && detail == null -> libraryShowAll?.title.orEmpty()
@@ -4899,7 +4798,6 @@ private fun NoevxApp(
                     // Search has no large in-list header to hand the title back to —
                     // the field takes that space — so its bar title is always up.
                     scrolled = when {
-                        showPattern || chatListOpen || chatPeer != null ||
                             showSettings || showAccountScrobbling || showSources || showListenTogether || showWearOs ||
                             showEqualizer ||
                             showHistory ||
@@ -4918,21 +4816,12 @@ private fun NoevxApp(
                     refreshing = currentFeed != null && currentFeed in refreshing,
                     pullFraction = { currentPull?.distanceFraction ?: 0f },
                     onBack = when {
-                        showPattern -> ({ showPattern = false })
-                        chatListOpen || chatPeer != null -> ({
-                            chatPeer = null
-                            chatListOpen = false
-                        })
                         showSpotify && detail == null -> ({ showSpotify = false })
                         showHistory -> ({ showHistory = false })
                         libraryShowAll != null && detail == null -> ({ libraryShowAll = null })
                         showAccountScrobbling -> ({
                             showAccountScrobbling = false
                             if (settingsSubScreen == "account_scrobbling") settingsSubScreen = null
-                            if (settingsFromAnda) {
-                                showSettings = false
-                                settingsFromAnda = false
-                            }
                         })
                         showSources -> ({
                             showSources = false
@@ -4949,10 +4838,6 @@ private fun NoevxApp(
                         showEqualizer -> ({
                             showEqualizer = false
                             if (settingsSubScreen == "equalizer") settingsSubScreen = null
-                            if (settingsFromAnda) {
-                                showSettings = false
-                                settingsFromAnda = false
-                            }
                         })
                         settingsSubScreen != null -> ({ settingsSubScreen = null })
                         settingsSection != null -> ({ settingsSection = null })
@@ -5020,7 +4905,6 @@ private fun NoevxApp(
                             showSpotify = showSpotify,
                             showHistory = showHistory,
                             showReplay = showReplay,
-                            chatListOpen = chatListOpen,
                             detail = detail,
                             selectedTab = selectedTab,
                             updateNotice = updateNotice,
@@ -5031,7 +4915,6 @@ private fun NoevxApp(
                             isLocalDetail = isLocalDetail,
                             detailSearching = detailSearching,
                             songSort = songSort,
-                            unreadChats = unreadChats,
                             account = account,
                             signedIn = signedIn,
                             heroOnTop = heroOnTop,
@@ -5047,8 +4930,7 @@ private fun NoevxApp(
                                     "folderMenu" -> folderMenuOpen = true
                                     "songSortMenu" -> songSortMenuOpen = true
                                     "downloadManager" -> showDownloadManager = true
-                                    "chatList" -> chatListOpen = true
-                                    "openSettings" -> { settingsFromAnda = false; showSettings = true }
+                                    "openSettings" -> showSettings = true
                                     "accountSelector" -> { viewModel.loadChannels(); showAccountSelector = true }
                                 }
                             },
@@ -5102,8 +4984,6 @@ private fun NoevxApp(
                     showReplay = false
                     settingsSubScreen = null
                     showHistory = false
-                    chatPeer = null
-                    chatListOpen = false
                     // Like every other overlay page above the tab branch:
                     // a Daily Mix page or the Spotify page would otherwise
                     // keep winning the AnimatedContent targetState, so the
@@ -5933,7 +5813,6 @@ private const val TAB_PODCASTS = 1
 private const val TAB_LIBRARY = 2
 private const val TAB_SEARCH = 3
 /** Anda diparkir (2026-12-16): kode tetap, tab hilang dari navbar. */
-private const val TAB_ANDA = 4
 
 /**
  * What a tab's key is prefixed with in the content switcher above.
@@ -6306,121 +6185,6 @@ private fun BottomBars(
     }
 }
 
-/**
- * Percakapan yang pesan terakhirnya dari teman dan lebih baru dari watermark
- * terakhir dilihat, buat titik penanda lonceng + pill Pesan. Dicek berkala
- * selama app di depan; membuka daftar chat menandai semuanya terlihat.
- * Di luar [NoevxApp] supaya method raksasa itu tidak makin besar.
- */
-@Composable
-private fun rememberUnreadChats(signedIn: Boolean, chatListOpen: Boolean): Int {
-    // Chat pribadi diparkir: jangan polling worker chat.
-    return 0
-}
-
-/** Lonceng notifikasi dengan titik penanda pesan belum dibaca. */
-@Composable
-private fun NotificationBell(unreadChats: Int, onClick: () -> Unit) {
-    Box {
-        IconButton(onClick = onClick) {
-            Icon(
-                imageVector = SfIcons.Bell,
-                contentDescription = stringResource(R.string.notifications),
-                tint = MaterialTheme.colorScheme.onSurface,
-            )
-        }
-        if (unreadChats > 0) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 10.dp, end = 10.dp)
-                    .size(9.dp)
-                    .clip(CircleShape)
-                    .background(AccentPastel),
-            )
-        }
-    }
-}
-
-/** Angka tab Anda: streak, Pekan ini, Pola dengar. */
-private data class AndaStats(
-    val streakDays: Int = 0,
-    val todayMinutes: Long = 0L,
-    val week: List<AndaDay> = emptyList(),
-    val weekTotalMinutes: Long = 0L,
-    val weekAverageMinutes: Long = 0L,
-    val topSongTitle: String? = null,
-    val topSongArtist: String? = null,
-)
-
-/**
- * Dibaca ulang tiap tab Anda dibuka supaya habis dengar lagu angkanya segar.
- * Di luar [NoevxApp] supaya method raksasa itu tidak makin besar.
- */
-@Composable
-private fun rememberAndaStats(active: Boolean): AndaStats {
-    var stats by remember { mutableStateOf(AndaStats()) }
-    LaunchedEffect(active) {
-        if (!active) return@LaunchedEffect
-        runCatching {
-            val today = java.time.LocalDate.now()
-            val week = ListeningStats.dailyMsLastDays(7).map { (date, ms) ->
-                AndaDay(
-                    label = when (date.dayOfWeek) {
-                        java.time.DayOfWeek.MONDAY -> "S"
-                        java.time.DayOfWeek.TUESDAY -> "S"
-                        java.time.DayOfWeek.WEDNESDAY -> "R"
-                        java.time.DayOfWeek.THURSDAY -> "K"
-                        java.time.DayOfWeek.FRIDAY -> "J"
-                        java.time.DayOfWeek.SATURDAY -> "S"
-                        java.time.DayOfWeek.SUNDAY -> "M"
-                    },
-                    minutes = ms / 60_000,
-                    isToday = date == today,
-                )
-            }
-            val summary = ListeningStats.summary(ReplayPeriod.THIS_WEEK)
-            stats = AndaStats(
-                streakDays = ListeningStats.currentStreakDays(),
-                todayMinutes = ListeningStats.todayMs() / 60_000,
-                week = week,
-                weekTotalMinutes = summary.totalMs / 60_000,
-                weekAverageMinutes = summary.totalMs / 60_000 / 7,
-                topSongTitle = summary.songs.firstOrNull()?.song?.title,
-                topSongArtist = summary.songs.firstOrNull()?.song?.artist,
-            )
-        }
-    }
-    return stats
-}
-
-
-/** Overlay chat + Pola dengar, diekstrak dari NoevxApp (method-too-large). */
-@Composable
-private fun ChatPatternOverlays(
-    chatListOpen: Boolean,
-    chatPeer: PartyMember?,
-    showPattern: Boolean,
-    contentPadding: PaddingValues,
-    onChatBack: () -> Unit,
-    onOpenParty: () -> Unit,
-    onPatternBack: () -> Unit,
-) {
-    if (chatListOpen || chatPeer != null) {
-        ChatScreen(
-            peer = chatPeer,
-            onBack = onChatBack,
-            onOpenParty = onOpenParty,
-            contentPadding = contentPadding,
-        )
-    }
-    if (showPattern) {
-        PolaDengarScreen(
-            onBack = onPatternBack,
-            contentPadding = contentPadding,
-        )
-    }
-}
 
 
 /** Overlay sub-layar Pengaturan, diekstrak dari NoevxApp (method-too-large). */
@@ -6619,7 +6383,6 @@ private fun TopBarActions(
     showSpotify: Boolean,
     showHistory: Boolean,
     showReplay: Boolean,
-    chatListOpen: Boolean,
     detail: com.music.noevx.data.model.DetailPage?,
     selectedTab: Int,
     updateNotice: AppUpdateChecker.UpdateInfo?,
@@ -6630,7 +6393,6 @@ private fun TopBarActions(
     isLocalDetail: Boolean,
     detailSearching: Boolean,
     songSort: SongSort,
-    unreadChats: Int,
     account: com.music.noevx.data.model.Account?,
     signedIn: Boolean,
     heroOnTop: Boolean,

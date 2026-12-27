@@ -18,13 +18,9 @@ dependencyResolutionManagement {
 rootProject.name = "noevx"
 include(":shared")
 include(":sharedUi")
-include(":desktopApp")
-include(":desktopUi")
 
-// The Android module only when there is an SDK to build it against. A machine
-// set up for the desktop alone has none, and including it there fails at
-// configuration time — before the desktop module it has nothing to do with can
-// build at all.
+// The Android module only when there is an SDK to build it against;
+// including it without one fails at configuration time.
 // Read as a Properties file, not line by line: Android Studio writes the path
 // escaped (`C\:\Users\...` on Windows), and only Properties undoes that.
 val androidSdk: String? = file("local.properties")
@@ -38,5 +34,5 @@ val androidSdk: String? = file("local.properties")
 if (androidSdk != null && file(androidSdk).isDirectory) {
     include(":app")
 } else {
-    logger.lifecycle("No Android SDK found — building the desktop targets only.")
+    logger.lifecycle("No Android SDK found — skipping the Android module.")
 }

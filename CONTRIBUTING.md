@@ -1,75 +1,38 @@
-# Contributing to BitChord
+# Contributing to noevx
 
-Thank you for contributing to BitChord. Follow these guidelines to ensure an efficient development and review process.
+Thank you for your interest in noevx, a small-circle Android music player
+forked from BitChord (see `NOTICE` for full credits).
 
-## Proposing Contributions
-- Substantial features, refactors, or UI redesigns should normally be discussed before implementation. Open an issue on GitHub to outline your proposal.
-- Straightforward bug fixes, documentation improvements, or minor corrections can be submitted directly as a Pull Request.
+## Before you start
 
-## Branch and Pull Request Workflow
-Always check the repository for the current active version or development branch before starting work.
+- Substantial features, refactors, or UI redesigns should be discussed first.
+  Open an issue on GitHub to outline your proposal.
+- Straightforward bug fixes, documentation improvements, or minor corrections
+  can be submitted directly as a pull request.
 
-New work should normally be based on the latest active version or development branch rather than `main`, unless maintainers explicitly instruct otherwise. For example, during the `v1.6.x` release cycle, contributions branch from `v1.6.1`. As new release cycles begin, the target branch will advance accordingly.
+## Pull requests
 
-When contributing:
-- Fork the repository and create a descriptive branch (e.g., `fix/streaming-buffer`, `docs/translation-guide`).
-- Keep pull requests focused on a single change or bug fix. Avoid mixing unrelated refactors, cosmetic tweaks, or mass reformatting with functional changes.
-- Keep your branch reasonably synchronized with the target base branch.
-- Provide a clear PR description explaining what was changed and why.
-- Include relevant testing and validation details with your PR.
-- Address review feedback promptly and keep discussions focused on technical merits.
+- Base your work on the latest `main`.
+- Fork the repository and create a descriptive branch
+  (e.g. `fix/streaming-buffer`, `docs/translation-guide`).
+- Keep pull requests focused on a single change or bug fix. Avoid mixing
+  unrelated refactors, cosmetic tweaks, or mass reformatting with functional
+  changes.
+- Provide a clear description of what changed and why.
+- Include relevant testing and validation details.
+- Address review feedback promptly and keep discussions focused on technical
+  merits.
 
-## Development Setup
-The project requires the following tools:
-- **JDK**: Java Development Kit 17 (Eclipse Temurin 17 recommended).
-- **Android SDK**: `compileSdk = 36`, `targetSdk = 36`, `minSdk = 26`.
-- **C/C++ NDK & CMake**: CMake 3.22.1+ and Android NDK (for native audio DSP components configured under `app/src/main/cpp`).
-- **Listen Together Backend (Optional)**: Go 1.22+ if developing or testing the party server (`backend/`).
+## Source snapshot
 
-## Build and Test Commands
-Run Gradle commands from the repository root.
+This repository is a text source snapshot: binary assets (fonts, images,
+native libraries, the Gradle wrapper jar) are held back, as described in
+`docs/ASSETS-HELD.md`. A fresh clone therefore does not build as-is. Issues
+and pull requests are still welcome; mention in your PR which parts you were
+able to compile or test locally.
 
-Build:
-```bash
-./gradlew assembleDevDebug
-```
+## Code style
 
-Windows:
-```powershell
-.\gradlew.bat assembleDevDebug
-```
-
-Tests:
-```bash
-./gradlew testDevDebugUnitTest
-```
-
-Windows:
-```powershell
-.\gradlew.bat testDevDebugUnitTest
-```
-
-Run a specific test:
-```bash
-./gradlew testDevDebugUnitTest --tests "com.music.bitchord.playback.audio.DirectAudioStreamingRegressionTest"
-```
-
-## Code Quality
-- Follow idiomatic Kotlin and Jetpack Compose conventions.
-- Maintain the project's existing architecture and separation of concerns (UI, domain logic, playback services, and data repositories).
-- Write unit tests for new logic, fixes, and edge cases.
-- Contributors should run relevant tests, must not introduce new failures, and should document known pre-existing failures when applicable.
-- Keep diffs focused and minimal. Avoid unnecessary third-party dependencies.
-
-## Audio Changes and Telemetry
-For audio changes: application telemetry must not be presented as proof of physical hardware behavior unless that hardware behavior was actually verified.
-
-Distinguish clearly between source metadata, decoder format, internal DSP format, AudioTrack output, AudioFlinger/HAL state, advertised device capability, and external physical endpoint behavior.
-
-## Review Process
-All pull requests require review and approval by repository maintainers before merging. Maintainers review changes for correctness, architecture fit, and maintainability.
-
-## Dependencies and Licensing
-BitChord is licensed under the **GNU General Public License v3.0 (GPLv3)**.
-
-All contributed code and dependencies must be strictly compatible with GPLv3. Avoid introducing external dependencies unless strictly necessary; any new dependency must be evaluated for necessity, binary size, and license compliance.
+Match the surrounding code. Prefer small, focused changes over sweeping
+rewrites, and keep user-facing text in the string resources so translations
+stay possible.
