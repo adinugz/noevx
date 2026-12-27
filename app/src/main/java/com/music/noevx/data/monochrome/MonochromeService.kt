@@ -5,6 +5,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -34,13 +40,15 @@ data class MonoTrack(
 )
 
 /**
- * The official Monochrome API (https://tracks.monochrome.st). No auth.
+ * The official Monochrome API (https://apiv2.monochrome.st/default).
  *
  * Search is `GET /search/tracks?q=…` → `{tracks[]}` with `id`, `title`,
  * `artistNames[]`, `duration` in ms, `explicit`, `playable`, `artwork` (full
- * URL) and `isrc`. Streaming is `GET /track/{id}`, which serves the 16-bit
- * FLAC file directly — the ID addresses the file, so there is no second
- * lookup and no auth header.
+ * URL) and `isrc`, and needs no session. Streaming is `GET /track/{id}?s=…`:
+ * since December 2026 the audio backends refuse a request without the
+ * playback session a Turnstile check earns (see [MonochromeSession]), so a
+ * stream URL is only handed out after a range probe proves the session is
+ * accepted.
  *
  * 5xx/429/timeouts retry with 1s/2s/4s backoff; 4xx fails fast. Every
  * response is parsed defensively: a backend that changed shape is a miss,
@@ -48,7 +56,8 @@ data class MonoTrack(
  */
 object MonochromeService {
 
-    private const val BASE = "https://tracks.monochrome.st"
+    private const val BASE = "https://apiv2.monochrome.st/default"
+    private const val SESSION_ENDPOINT = "https://apiv2.monochrome.st/session"
 
     /** A stated duration below this is a 30s preview, not the track. */
     const val MIN_REAL_DURATION_SEC = 45
@@ -82,11 +91,52 @@ object MonochromeService {
             .take(limit)
     }
 
+    /** The FLAC file URL for [id], carrying the playback [session]. */
+    fun streamUrl(id: String, session: String): String = "$BASE/track/$id?s=$session"
+
     /**
-     * The FLAC file URL for [id]. No lookup, no auth — the track endpoint
-     * serves the bytes directly.
+     * Exchanges a Turnstile [token] from Monochrome's challenge page for a
+     * playback session, exactly as its web player does. Returns the session
+     * and its expiry (epoch seconds), or null when the exchange is refused.
+     * The token itself is never stored or logged.
      */
-    fun streamUrl(id: String): String = "$BASE/track/$id"
+    suspend fun exchangeSession(token: String): Pair<String, Long>? {
+        val resp = runCatching {
+            client.post(SESSION_ENDPOINT) {
+                contentType(ContentType.Application.Json)
+                setBody("""{"token":"$token"}""")
+            }
+        }.getOrNull() ?: return null
+        if (!resp.status.isSuccess()) {
+            TrackLog.w(TAG, "  ✗ Monochrome session exchange -> ${resp.status}")
+            return null
+        }
+        val root = resp.jsonObject() ?: return null
+        val session = root.stringAt("session") ?: return null
+        val expires = (root["expires"] as? JsonPrimitive)?.longOrNull ?: 0L
+        return session to expires
+    }
+
+    /**
+     * Whether [url] actually serves bytes: a one-byte range request.
+     *
+     * 401/403 means the session is missing, stale or revoked — the caller
+     * treats that as a miss and opens the breaker rather than handing the
+     * player a URL that will die there. Any other failure is also a miss;
+     * a stream is only claimed once it has answered.
+     */
+    suspend fun probe(url: String): Probe {
+        val resp = runCatching {
+            client.get(url) { header(HttpHeaders.Range, "bytes=0-0") }
+        }.getOrNull() ?: return Probe.Unreachable
+        return when {
+            resp.status.isSuccess() -> Probe.Ok
+            resp.status.value == 401 || resp.status.value == 403 -> Probe.SessionRejected
+            else -> Probe.Unreachable
+        }
+    }
+
+    enum class Probe { Ok, SessionRejected, Unreachable }
 
     internal fun parseTrack(item: JsonObject): MonoTrack? {
         val id = item.stringAt("id") ?: return null

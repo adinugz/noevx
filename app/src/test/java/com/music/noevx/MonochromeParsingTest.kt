@@ -98,8 +98,8 @@ class MonochromeParsingTest {
     @Test
     fun `stream url is the track endpoint`() {
         assertEquals(
-            "https://tracks.monochrome.st/track/154049681742106624",
-            MonochromeService.streamUrl("154049681742106624"),
+            "https://apiv2.monochrome.st/default/track/154049681742106624?s=session",
+            MonochromeService.streamUrl("154049681742106624", "session"),
         )
     }
 }

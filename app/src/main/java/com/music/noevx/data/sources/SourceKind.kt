@@ -128,16 +128,17 @@ enum class SourceKind(
     ),
 
     /**
-     * The official Monochrome API (tracks.monochrome.st).
+     * The official Monochrome API (apiv2.monochrome.st).
      *
      * Opt-in like [JIOSAAVN]: the backend is community-run and can go down,
      * so a track that resolves today may not resolve tomorrow. Search goes to
-     * `/search/tracks`; streaming serves the 16-bit FLAC directly from
-     * `/track/{id}` with no auth.
+     * `/search/tracks`; streaming serves the 16-bit FLAC from `/track/{id}`
+     * once a Turnstile browser check has earned a playback session.
      */
     MONOCHROME(
         label = "Monochrome",
         detail = "Official Monochrome API: 16-bit FLAC, no account needed. " +
+            "A quick browser check unlocks playback for about 12 hours. " +
             "Community-run and occasionally flaky — opt-in.",
         labels = listOf("FLAC", "Lossless"),
         needsServer = false,

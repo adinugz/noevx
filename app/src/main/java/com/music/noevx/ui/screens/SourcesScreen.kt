@@ -81,6 +81,8 @@ import com.music.noevx.data.sources.SourceHealth
 import com.music.noevx.data.sources.SourceKind
 import com.music.noevx.data.sources.SourceRegistry
 import com.music.noevx.ui.components.AddonEditorAlert
+import com.music.noevx.ui.components.MonochromeChallengeDialog
+import com.music.noevx.data.monochrome.MonochromeSession
 import com.music.noevx.ui.icons.NoevxIcons
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.Dispatchers
@@ -144,6 +146,8 @@ fun SourcesScreen(
 
     /** Last known reachability per source, filled in as the probes come back. */
     val health = remember { mutableStateMapOf<String, SourceHealth>() }
+    var showMonochromeChallenge by remember { mutableStateOf(false) }
+    val monochromeRevision by MonochromeSession.revision.collectAsStateWithLifecycle()
     val losslessOutput by LosslessOutput.state.collectAsStateWithLifecycle()
 
     // Every source that has a server to reach is probed, so an addon gets a
@@ -151,10 +155,10 @@ fun SourcesScreen(
     // was any good, and the only place a manifest that fails validation gets to
     // say why. Except an addon waiting on a lossless output: it is not to be
     // contacted at all until one is connected, and connecting one re-runs this.
-    val probeKey = configs.filter { it.kind.needsServer }
-        .joinToString { "${it.id}@${it.baseUrl}@${it.checkValidLossless}" } + "@${losslessOutput.capable}"
+    val probeKey = configs.filter { it.kind.needsServer || it.kind == SourceKind.MONOCHROME }
+        .joinToString { "${it.id}@${it.baseUrl}@${it.checkValidLossless}" } + "@${losslessOutput.capable}@$monochromeRevision"
     LaunchedEffect(probeKey) {
-        configs.filter { it.kind.needsServer && it.isComplete && !it.awaitsLosslessOutput }.forEach { config ->
+        configs.filter { (it.kind.needsServer || it.kind == SourceKind.MONOCHROME) && it.isComplete && !it.awaitsLosslessOutput }.forEach { config ->
             val source = SourceRegistry.instance(config.id) ?: return@forEach
             health[config.id] = withContext(Dispatchers.IO) {
                 runCatching { source.health() }
@@ -256,7 +260,12 @@ fun SourcesScreen(
                         // Anything the user configured is theirs to edit or
                         // delete. JioSaavn and YouTube have no address to
                         // change, so a tap on them would open an empty editor.
-                        onClick = if (config.kind.needsServer) ({ onEditSource(config) }) else null,
+                        onClick = when {
+                            config.kind == SourceKind.MONOCHROME ->
+                                ({ showMonochromeChallenge = true })
+                            config.kind.needsServer -> ({ onEditSource(config) })
+                            else -> null
+                        },
                         onChooseQuality = { onChooseSourceQuality(config) },
                         // YouTube gets no switch at all — see
                         // [SourceRegistry.setEnabled] for why one would be a lie.
@@ -266,6 +275,12 @@ fun SourcesScreen(
                             ({ enabled ->
                                 if (config.kind == SourceKind.JIOSAAVN && enabled && !config.enabled) {
                                     onConfirmJioSaavn()
+                                } else if (
+                                    config.kind == SourceKind.MONOCHROME && enabled &&
+                                    !MonochromeSession.hasFreshSession()
+                                ) {
+                                    SourceRegistry.setEnabled(config.id, enabled)
+                                    showMonochromeChallenge = true
                                 } else {
                                     SourceRegistry.setEnabled(config.id, enabled)
                                 }
@@ -385,6 +400,12 @@ fun SourcesScreen(
         Spacer(Modifier.height(32.dp))
     }
 
+    if (showMonochromeChallenge) {
+        MonochromeChallengeDialog(
+            onDismiss = { showMonochromeChallenge = false },
+            onDone = { showMonochromeChallenge = false },
+        )
+    }
 }
 
 

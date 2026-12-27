@@ -3,6 +3,7 @@ package com.music.noevx.data.sources
 import com.music.noevx.data.TrackLog
 import com.music.noevx.data.model.Song
 import com.music.noevx.data.monochrome.MonochromeService
+import com.music.noevx.data.monochrome.MonochromeSession
 
 private const val TAG = "Noevx"
 
@@ -17,8 +18,17 @@ class MonochromeSource(
     /** Durations seen by [search], so [stream] can enforce the preview guard without another lookup. */
     private val knownDurations = mutableMapOf<String, Int>()
 
-    /** Always Ok: the official API needs no authentication to search or stream. */
-    override suspend fun health(): SourceHealth = SourceHealth.Ok()
+    /**
+     * Honest about the session: search answers without one, but the audio
+     * backends refuse, so a source with no fresh session is not Ok — it
+     * needs the browser check on its row.
+     */
+    override suspend fun health(): SourceHealth = when {
+        MonochromeSession.hasFreshSession() -> SourceHealth.Ok("Session active")
+        MonochromeSession.breakerOpen() ->
+            SourceHealth.Rejected("Needs a browser check")
+        else -> SourceHealth.Rejected("Needs a browser check")
+    }
 
     /** The official API is a single host; [waitForAll] and [request] are moot. */
     override suspend fun search(
@@ -28,6 +38,10 @@ class MonochromeSource(
         request: StreamRequest?,
     ): List<Song> {
         if (query.isBlank()) return emptyList()
+        // No session, no stream: answering the search anyway would only let
+        // a dead URL win the resolver race. The row's browser check is the
+        // way back in.
+        if (!MonochromeSession.hasFreshSession()) return emptyList()
         TrackLog.d(TAG, "▶ Monochrome search() query=\"$query\" limit=$limit")
         val results = MonochromeService.search(query, limit)
         TrackLog.d(TAG, "  ✓ Monochrome returned ${results.size} tracks" + results.take(5)
@@ -59,10 +73,28 @@ class MonochromeSource(
             TrackLog.w(TAG, "  ✗ Monochrome track $trackId is a ${known}s preview; refusing")
             return null
         }
-        // The official API serves the 16-bit FLAC directly at /track/{id} —
-        // no auth, no second lookup. See [MonochromeService].
-        val url = MonochromeService.streamUrl(trackId)
-        TrackLog.d(TAG, "  ✓ Monochrome 16-bit $url")
+        val session = MonochromeSession.freshSession() ?: run {
+            TrackLog.w(TAG, "  ✗ Monochrome has no fresh session; needs a browser check")
+            return null
+        }
+        val url = MonochromeService.streamUrl(trackId, session)
+        // Probe before believing: a refused session is a miss here, where
+        // the resolver can still step over to the next source, not a dead
+        // stream in the player. The URL carries the session, so it is
+        // never logged.
+        when (MonochromeService.probe(url)) {
+            MonochromeService.Probe.Ok -> Unit
+            MonochromeService.Probe.SessionRejected -> {
+                TrackLog.w(TAG, "  ✗ Monochrome session rejected; breaker open")
+                MonochromeSession.reject()
+                return null
+            }
+            MonochromeService.Probe.Unreachable -> {
+                TrackLog.w(TAG, "  ✗ Monochrome stream probe failed")
+                return null
+            }
+        }
+        TrackLog.d(TAG, "  ✓ Monochrome 16-bit stream verified")
         return SourceStream(
             url = url,
             format = StreamFormat(codec = "flac", bitDepth = 16),
