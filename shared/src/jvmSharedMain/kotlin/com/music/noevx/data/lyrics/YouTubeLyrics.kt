@@ -43,9 +43,15 @@ object YouTubeTranscriptLyrics {
         response.objectsNamed("transcriptCueRenderer").mapNotNull { cue ->
             val start = (cue["startOffsetMs"] as? JsonPrimitive)?.longOrNull
                 ?: return@mapNotNull null
-            val text = cue["cue"]?.youtubeStrings()?.joinToString("").orEmpty()
-                .trim(' ', '\n', '♪')
-            text.takeIf { it.isNotEmpty() }?.let { LyricLine(start, it) }
+            val raw = cue["cue"]?.youtubeStrings()?.joinToString("").orEmpty().trim()
+            val text = raw.trim(' ', '\n', '♪')
+            when {
+                text.isNotEmpty() -> LyricLine(start, text)
+                // A bare note is YouTube marking an instrumental break; keep
+                // it as the same blank marker other sources use for gaps.
+                raw.contains('♪') -> LyricLine(start, "")
+                else -> null
+            }
         }.sortedBy { it.timeMs }.toList().takeIf { it.isNotEmpty() }
     }
 }

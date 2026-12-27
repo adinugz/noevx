@@ -832,12 +832,11 @@ class AddonSourceTest {
     // ── Rate limiting ─────────────────────────────────────────────────────
 
     /**
-     * A 429 must not read as "this addon does not have the track" — that is a
-     * different and wrong conclusion, and it drops a working source out of the
-     * walk the moment it gets busy.
+     * A 429 fails fast so the walk moves to the next source instead of
+     * holding the track; the addon stays quiet for its Retry-After window.
      */
     @Test
-    fun `a rate-limited request is waited out and retried`() = runBlocking {
+    fun `a rate-limited request fails fast`() = runBlocking {
         route("/manifest.json", manifest())
         val answers = ArrayDeque(
             listOf(
@@ -854,10 +853,14 @@ class AddonSourceTest {
             }
         }
 
-        val stream = AddonSource(config()).stream("t1", StreamRequest.Lossless)
+        val source = AddonSource(config())
+        val stream = source.stream("t1", StreamRequest.Lossless)
 
-        assertNotNull("a 429 should be retried, not reported as a miss", stream)
-        assertEquals(0, answers.size)
+        assertNull("a 429 should fail fast, not hold the track", stream)
+        assertEquals(1, answers.size)
+        // The quiet window also fails fast without another request.
+        assertNull(source.stream("t1", StreamRequest.Lossless))
+        assertEquals(1, answers.size)
     }
 
     // ── Fallback quality inference ────────────────────────────────────────

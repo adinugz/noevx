@@ -331,14 +331,10 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
             }
 
     /**
-     * One GET, with the addon's own back-pressure honoured.
-     *
-     * A 429 is waited out rather than surfaced, because the alternative is a
-     * source that drops out of the walk the moment it gets busy — and every
-     * caller above this reads a failure as "this addon does not have the
-     * track", which is a different and wrong conclusion. `Retry-After` is
-     * believed when sent; otherwise the wait doubles. Both are capped, so a
-     * rate-limited addon delays a track rather than stalling it.
+     * One GET. A 429 fails fast: the addon is marked quiet until its
+     * Retry-After (or a short default) and the caller moves on to the next
+     * source instead of holding the track or search for up to a minute.
+     * Calls during the quiet window fail immediately too.
      *
      * A 404 is deliberately its own exception. On `/stream/{id}` it is the
      * protocol's way of saying this addon does not hold that recording, which
@@ -346,46 +342,37 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
      * to log as a fault.
      */
     private suspend fun body(url: String): String = withContext(Dispatchers.IO) {
-        var attempt = 0
-        while (true) {
-            (quietUntilMs - System.currentTimeMillis()).takeIf { it > 0 }?.let { delay(it) }
-
-            val request = Request.Builder().url(url)
-                .header("Accept", "application/json")
-                .header("User-Agent", USER_AGENT)
-                .build()
-
-            val wait = client.newCall(request).execute().use { response ->
-                when {
-                    response.isSuccessful ->
-                        return@withContext response.body?.string()?.takeIf { it.isNotBlank() }
-                            ?: throw AddonException("Empty response")
-                    response.code == 404 -> throw AddonNotFound()
-                    // A 5xx is a server having a bad minute and will be tried
-                    // again on the next track; a 4xx is this app asking for
-                    // something it will never be given — a wrong URL, a token
-                    // that has expired — and no amount of retrying fixes it.
-                    // The sources screen renders the two differently, and
-                    // painting a transient outage as a configuration error
-                    // sends people to re-paste a URL that was always correct.
-                    response.code >= 500 -> throw AddonUnavailable("HTTP ${response.code}")
-                    response.code != 429 -> throw AddonException("HTTP ${response.code}")
-                    attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting Noevx")
-                    else -> retryAfterMs(response.header("Retry-After"), attempt)
-                }
-            }
-            quietUntilMs = System.currentTimeMillis() + wait
-            attempt++
+        if (quietUntilMs > System.currentTimeMillis()) {
+            throw AddonUnavailable("This addon is rate limiting Noevx")
         }
-        // Unreachable: every path out of the loop returns or throws.
-        @Suppress("UNREACHABLE_CODE")
-        throw AddonException("unreachable")
+        val request = Request.Builder().url(url)
+            .header("Accept", "application/json")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        client.newCall(request).execute().use { response ->
+            when {
+                response.isSuccessful ->
+                    response.body?.string()?.takeIf { it.isNotBlank() }
+                        ?: throw AddonException("Empty response")
+                response.code == 404 -> throw AddonNotFound()
+                response.code == 429 -> {
+                    quietUntilMs = System.currentTimeMillis() +
+                        retryAfterMs(response.header("Retry-After"))
+                    throw AddonUnavailable("This addon is rate limiting Noevx")
+                }
+                // A 5xx is a server having a bad minute and will be tried
+                // again on the next track; a 4xx is this app asking for
+                // something it will never be given.
+                response.code >= 500 -> throw AddonUnavailable("HTTP ${response.code}")
+                else -> throw AddonException("HTTP ${response.code}")
+            }
+        }
     }
 
-    /** How long to wait after a 429, from the header when it sent one. */
-    private fun retryAfterMs(header: String?, attempt: Int): Long {
+    /** How long to stay quiet after a 429, from the header when it sent one. */
+    private fun retryAfterMs(header: String?): Long {
         val stated = header?.trim()?.toDoubleOrNull()?.times(1000)?.toLong()
-        return (stated ?: (BACKOFF_BASE_MS shl attempt)).coerceIn(BACKOFF_BASE_MS, BACKOFF_CAP_MS)
+        return (stated ?: BACKOFF_BASE_MS).coerceIn(BACKOFF_BASE_MS, BACKOFF_CAP_MS)
     }
 
     // ── Lifecycle ─────────────────────────────────────────────────────────
@@ -507,7 +494,6 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
          */
         const val STREAM_TTL_MS = 5 * 60 * 1000L
 
-        private const val MAX_RETRIES = 2
         private const val BACKOFF_BASE_MS = 500L
         private const val BACKOFF_CAP_MS = 8_000L
 

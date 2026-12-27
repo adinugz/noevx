@@ -137,7 +137,7 @@ object ArtistFacts {
 
     /** Whether a genre chart can be drawn at all on this build and these settings. */
     val genresAvailable: Boolean
-        get() = AppSettings.replayGenres.value && BuildConfig.LASTFM_API_KEY.isNotBlank()
+        get() = AppSettings.replayGenres.value
 
     // ── Reading ─────────────────────────────────────────────────────────────
     //
@@ -248,9 +248,13 @@ object ArtistFacts {
     }
 
     private fun fetchGenres(name: String) {
+        // No key is not a miss: leave genresAt unstamped so the iTunes
+        // fallback and the cached genres keep working on their own.
+        val apiKey = AppSettings.lastfmApiKey.value.ifBlank { BuildConfig.LASTFM_API_KEY }
+        if (apiKey.isBlank()) return
         val url = "https://ws.audioscrobbler.com/2.0/?method=artist.gettoptags" +
             "&artist=${Uri.encode(name)}" +
-            "&api_key=${Uri.encode(BuildConfig.LASTFM_API_KEY)}" +
+            "&api_key=${Uri.encode(apiKey)}" +
             "&autocorrect=1&format=json"
         val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
         val body = Http.client.newCall(request).execute().use { response ->
