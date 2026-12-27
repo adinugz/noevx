@@ -26,7 +26,7 @@ class MonochromeSource(
     override suspend fun health(): SourceHealth = when {
         MonochromeSession.hasFreshSession() -> SourceHealth.Ok("Session active")
         MonochromeSession.breakerOpen() ->
-            SourceHealth.Rejected("Needs a browser check")
+            SourceHealth.Rejected("Session rejected — browser check needed")
         else -> SourceHealth.Rejected("Needs a browser check")
     }
 

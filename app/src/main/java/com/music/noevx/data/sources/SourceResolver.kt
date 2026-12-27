@@ -201,14 +201,23 @@ object SourceResolver {
         }
 
         if (pinned != null) {
-            attempt(pinned) {
+            val pinnedStream = attempt(pinned) {
                 if (picked) {
                     (pinned as AddonSource).stream(trackId, request, stereoOnly = pickedMix == MIX_STEREO)
                 } else {
                     pinned.stream(trackId, request)
                 }
             }
-                ?.let { return it.copy(sourceConfigId = pinned.configId) }
+            if (pinnedStream != null) {
+                if (picked || !losslessDurationMismatch(target.durationSec, pinnedStream)) {
+                    return pinnedStream.copy(sourceConfigId = pinned.configId)
+                }
+                TrackLog.w(
+                    TAG,
+                    "${pinned.displayName} lossless copy duration ${pinnedStream.durationSec}s " +
+                        "does not match '${target.title}' ${target.durationSec}s; falling back",
+                )
+            }
         }
 
         // Last resort. A track whose own source is down is still a track the
@@ -1195,6 +1204,25 @@ object SourceResolver {
      *     reason to prefer one copy of a recording over another; it is not a
      *     reason to play a different recording.
      */
+    /**
+     * A3 guard: true when a lossless stream's stated duration is far enough
+     * from the track asked for that it is a different cut, not this recording.
+     * Unknown durations are not evidence and never refuse. Tolerance is the
+     * wider of 8s or 3% — catalogue rounding and intro/outro trims pass,
+     * a DJ edit / extended mix / wrong version does not.
+     */
+    internal fun losslessDurationMismatch(targetSec: Int?, stream: SourceStream): Boolean {
+        if (stream.format.isLossless != true) return false
+        val candidate = stream.durationSec ?: return false
+        return losslessDurationMismatch(targetSec, candidate)
+    }
+
+    internal fun losslessDurationMismatch(targetSec: Int?, candidateSec: Int?): Boolean {
+        if (targetSec == null || candidateSec == null || targetSec <= 0) return false
+        val tolerance = maxOf(8, targetSec * 3 / 100)
+        return kotlin.math.abs(candidateSec - targetSec) > tolerance
+    }
+
     internal fun preferred(
         matches: List<Song>,
         target: TrackMatcher.Target,
@@ -1268,9 +1296,21 @@ object SourceResolver {
             // URL itself doesn't. Carried along so a caller swapping this into
             // a track already playing can check it — see [SourceStream.durationSec].
             val stream = opened.copy(
-                durationSec = TrackMatcher.secondsOf(match.durationText),
+                durationSec = opened.durationSec ?: TrackMatcher.secondsOf(match.durationText),
                 sourceConfigId = source.configId,
             )
+            // A3: a lossless label never outranks identity. When the only
+            // lossless copy is a different cut (duration far from the track
+            // asked for), refuse it outright — not even as the settle-for
+            // floor — so the resolver falls back to another source/copy.
+            if (wantsLossless && losslessDurationMismatch(target.durationSec, stream)) {
+                TrackLog.w(
+                    TAG,
+                    "${source.displayName} lossless copy '${match.title}' duration " +
+                        "${stream.durationSec}s does not match ${target.durationSec}s; refusing",
+                )
+                continue
+            }
             // Dropped outright, not kept as a floor: a clip is not a lesser
             // copy of the recording, it is not the recording.
             if (checkFileLength && cutShort(source, match, stream, target)) continue

@@ -249,16 +249,14 @@ fun AudioPipelineDialog(
             val format = nerdStats?.container?.let { "$codec ($it)" } ?: codec
             // A lossy codec has no bit depth of its own; the decoder's PCM
             // depth is not the source's, so it is only shown for lossless.
+            // A5: measured figures only. A source's claim must not fill in
+            // depth/rate the decoder never reported.
             val bitDepth = if (nerdStats?.isLossless == true) {
-                nerdStats?.bitDepth?.let { "$it-bit" }
-                    ?: nerdStats?.claimed?.bitDepth?.let { "$it-bit" }
-                    ?: "—"
+                nerdStats?.bitDepth?.let { "$it-bit" } ?: "—"
             } else {
                 "—"
             }
-            val sampleRate = nerdStats?.sampleRateHz?.let(::rateText)
-                ?: nerdStats?.claimed?.sampleRateHz?.let(::rateText)
-                ?: "—"
+            val sampleRate = nerdStats?.sampleRateHz?.let(::rateText) ?: "—"
             val bitrate = nerdStats?.bitrateKbps?.let { "$it kbps" } ?: "—"
             val pcmDataRate = nerdStats?.pcmDataRateKbps?.let { "$it kbps" } ?: "—"
             val channels = when (nerdStats?.channels) {

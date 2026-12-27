@@ -834,6 +834,36 @@ class SourcesTest {
         )
     }
 
+    @Test
+    fun `A3 refuses lossless copy whose duration is a different cut`() {
+        assertTrue(SourceResolver.losslessDurationMismatch(180, 205))
+        assertTrue(SourceResolver.losslessDurationMismatch(180, 150))
+        assertFalse(SourceResolver.losslessDurationMismatch(180, 186))
+        assertFalse(SourceResolver.losslessDurationMismatch(180, null))
+        assertFalse(SourceResolver.losslessDurationMismatch(null, 205))
+        // Lossy streams are not refused by the lossless guard.
+        assertFalse(
+            SourceResolver.losslessDurationMismatch(
+                180,
+                com.music.noevx.data.sources.SourceStream(
+                    url = "https://example.invalid/a.mp3",
+                    format = StreamFormat(codec = "mp3", kbps = 320),
+                    durationSec = 205,
+                ),
+            ),
+        )
+        assertTrue(
+            SourceResolver.losslessDurationMismatch(
+                180,
+                com.music.noevx.data.sources.SourceStream(
+                    url = "https://example.invalid/a.flac",
+                    format = StreamFormat(codec = "flac"),
+                    durationSec = 205,
+                ),
+            ),
+        )
+    }
+
     /** With no runtime to separate them, the declared tier is the tiebreak again. */
     @Test
     fun `prefers the lossless copy when nothing separates the recordings`() {

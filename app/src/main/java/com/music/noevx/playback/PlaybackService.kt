@@ -1049,6 +1049,13 @@ class PlaybackService : MediaLibraryService() {
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
+            if (state == Player.STATE_BUFFERING) {
+                armBufferingWatchdog(exoPlayer)
+            } else {
+                bufferingWatchdog?.cancel()
+                bufferingWatchdog = null
+                bufferingWatchdogMediaId = null
+            }
             if (state == Player.STATE_ENDED) {
                 SleepTimer.cancel()
                 // The queue ran dry, so no transition will ever close the last
@@ -3649,6 +3656,10 @@ class PlaybackService : MediaLibraryService() {
      */
     private var retryingMediaId: String? = null
 
+    /** A4 buffering watchdog job; see [armBufferingWatchdog]. */
+    private var bufferingWatchdog: Job? = null
+    private var bufferingWatchdogMediaId: String? = null
+
     /**
      * Media3's retry budget, with one thing added: a load error that cannot
      * succeed on a second attempt does not get one.
@@ -3739,6 +3750,50 @@ class PlaybackService : MediaLibraryService() {
      * The position is kept: this should look like a hiccup, not like the song
      * starting over.
      */
+    /**
+     * A4: buffering that makes no progress for ~8s is a failure, not a wait.
+     * Healthy buffering is never cut: if the buffered position or the
+     * playhead advanced since arming, the watchdog simply re-arms. Only a
+     * genuinely stuck stream (same item, still buffering, playWhenReady, no
+     * buffered/playhead progress) is handed to the ordinary recovery path,
+     * which falls back to another source or skips honestly.
+     */
+    private fun armBufferingWatchdog(player: ExoPlayer) {
+        val mediaId = player.currentMediaItem?.mediaId ?: return
+        if (bufferingWatchdogMediaId == mediaId && bufferingWatchdog?.isActive == true) return
+        bufferingWatchdog?.cancel()
+        bufferingWatchdogMediaId = mediaId
+        val startBuffered = player.bufferedPosition
+        val startPosition = player.currentPosition
+        bufferingWatchdog = scope.launch {
+            delay(BUFFERING_WATCHDOG_MS)
+            val live = this@PlaybackService.player ?: return@launch
+            if (live.currentMediaItem?.mediaId != mediaId) return@launch
+            if (live.playbackState != Player.STATE_BUFFERING || !live.playWhenReady) return@launch
+            val progressed = live.bufferedPosition > startBuffered + 500L ||
+                live.currentPosition > startPosition + 500L
+            if (progressed) {
+                bufferingWatchdogMediaId = null
+                armBufferingWatchdog(live)
+                return@launch
+            }
+            TrackLog.w(
+                "Noevx",
+                "buffering watchdog: $mediaId made no progress for ${BUFFERING_WATCHDOG_MS}ms; recovering",
+                about = mediaId,
+            )
+            bufferingWatchdogMediaId = null
+            recoverFrom(
+                PlaybackException(
+                    "Buffering made no progress",
+                    null,
+                    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT,
+                ),
+                live,
+            )
+        }
+    }
+
     private fun recoverFrom(error: PlaybackException, player: ExoPlayer) {
         val item = player.currentMediaItem ?: return
         val mediaId = item.mediaId
@@ -5750,10 +5805,13 @@ class PlaybackService : MediaLibraryService() {
                 Pair((format.bitrate + 500) / 1000, TelemetryProvenance.AUTHORITATIVE)
             mediaId != null && localBitrateCache.containsKey(mediaId) ->
                 Pair(localBitrateCache[mediaId], TelemetryProvenance.AUTHORITATIVE)
+            // A5: a source's claimed bitrate is a claim, not a measurement.
+            // It may be shown as the claimed figure, but it must never light
+            // the High Quality badge over whatever actually decoded.
             NerdStats.declaredFormat(mediaId)?.kbps != null ->
-                Pair(NerdStats.declaredFormat(mediaId)?.kbps, TelemetryProvenance.AUTHORITATIVE)
+                Pair(NerdStats.declaredFormat(mediaId)?.kbps, TelemetryProvenance.DERIVED)
             NerdStats.pickedBitrateKbps(mediaId) != null ->
-                Pair(NerdStats.pickedBitrateKbps(mediaId), TelemetryProvenance.AUTHORITATIVE)
+                Pair(NerdStats.pickedBitrateKbps(mediaId), TelemetryProvenance.DERIVED)
             dsd == null && isRawPcm && pcmDataRate != null ->
                 Pair(pcmDataRate, TelemetryProvenance.DERIVED)
             else ->
@@ -9316,6 +9374,9 @@ class PlaybackService : MediaLibraryService() {
          * before the same track is asked for again.
          */
         const val RECOVERY_DELAY_MS = 350L
+
+        /** A4: no-progress buffering budget before recovery/fallback. */
+        const val BUFFERING_WATCHDOG_MS = 8_000L
 
         /** Avoid hammering the radio endpoint while an empty AutoPlay queue heals. */
         const val AUTOPLAY_EMPTY_REFRESH_DELAY_MS = 2_000L

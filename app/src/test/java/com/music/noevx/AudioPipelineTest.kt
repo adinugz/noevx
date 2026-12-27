@@ -2,6 +2,7 @@ package com.music.noevx
 
 import android.media.AudioFormat
 import com.music.noevx.data.NerdStats
+import com.music.noevx.data.TelemetryProvenance
 import com.music.noevx.data.sources.StreamFormat
 import com.music.noevx.playback.AudioOutputStatus
 import org.junit.Assert.assertEquals
@@ -130,6 +131,27 @@ class AudioPipelineTest {
         assertFalse(flacHiRes.isLowQuality)
         assertFalse(flacHiRes.isMediumQuality)
         assertFalse(flacHiRes.isHiQuality)
+    }
+
+    @Test
+    fun `A5 claimed bitrate never lights quality badge`() {
+        val claimed = NerdStats.Snapshot(
+            mimeType = "audio/opus",
+            bitrateKbps = 320,
+            sampleRateHz = 48000,
+            channels = 2,
+            bitrateProvenance = TelemetryProvenance.DERIVED,
+        )
+        assertFalse(claimed.isHiQuality)
+        assertFalse(claimed.isLossless)
+        val measuredFlac = NerdStats.Snapshot(
+            mimeType = "audio/flac",
+            bitrateKbps = 1411,
+            sampleRateHz = 44100,
+            channels = 2,
+            bitDepth = 16,
+        )
+        assertTrue(measuredFlac.isLossless)
     }
 
     // ── Codec Label Resolution ─────────────────────────────────────────────
