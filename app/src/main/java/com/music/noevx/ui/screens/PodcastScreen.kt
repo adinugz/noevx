@@ -786,17 +786,70 @@ private fun EpisodeRow(
     isPlaying: Boolean,
     onClick: () -> Unit,
 ) {
-    // The row's second line states when and how long, not the show again.
-    val subtitle = listOfNotNull(
-        episode.publishedText?.takeIf { it.isNotBlank() },
-        episode.durationText?.takeIf { it.isNotBlank() },
-    ).joinToString(" • ").ifBlank { episode.showTitle }
-    SongRow(
-        song = episode.toSong().copy(artist = subtitle),
-        onClick = onClick,
-        isCurrent = isCurrent,
-        isPlaying = isPlaying,
-    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .width(128.dp)
+                .aspectRatio(16f / 9f)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant),
+        ) {
+            AsyncImage(
+                model = episode.artworkUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            episode.durationText?.takeIf { it.isNotBlank() }?.let { duration ->
+                Text(
+                    text = duration,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+            if (isCurrent) {
+                Icon(
+                    imageVector = if (isPlaying) SfIcons.GraphicEq else SfIcons.Play,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(28.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = episode.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            (episode.publishedText ?: episode.viewsText)?.takeIf { it.isNotBlank() }?.let { published ->
+                Text(
+                    text = published,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }
 
 @Composable

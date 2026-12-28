@@ -18,6 +18,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Request
 import java.io.File
+import java.util.Locale
 
 /**
  * Noevx ships as a sideloaded APK rather than through a store, so there's
@@ -90,9 +91,14 @@ object AppUpdateChecker {
                 ?.takeIf { it.isNotBlank() }
             val apkUrl = chooseApkUrl(Build.SUPPORTED_ABIS.toList(), arm64Url, universalUrl)
                 ?: return@runCatching
-            val notes = feed["notes"]?.jsonArray
+            fun feedNotes(key: String) = feed[key]?.jsonArray
                 ?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf { s -> s.isNotBlank() } }
                 ?.joinToString("\n\n")?.takeIf { it.isNotBlank() }
+            val notes = if (Locale.getDefault().language == "in" || Locale.getDefault().language == "id") {
+                feedNotes("notes")
+            } else {
+                feedNotes("notesEn") ?: feedNotes("notes")
+            }
             if (versionCode > BuildConfig.VERSION_CODE) {
                 _available.value = UpdateInfo(version, apkUrl, apkUrl, notes)
             }

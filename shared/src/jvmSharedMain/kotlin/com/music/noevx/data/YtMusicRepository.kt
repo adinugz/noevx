@@ -247,6 +247,8 @@ object YtMusicRepository {
                     videoId = videoId,
                     viewsText = episode["subtitle"]?.jsonPrimitive
                         ?.contentOrNull,
+                    durationText = episode["durationText"]?.jsonPrimitive
+                        ?.contentOrNull,
                 )
             }
             PodcastShelf(title = title, shows = shows, episodes = episodes)

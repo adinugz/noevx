@@ -468,7 +468,7 @@ object InnertubeParser {
                     artworkUrl = renderer.o("thumbnail").o("musicThumbnailRenderer")
                         .o("thumbnail").a("thumbnails").best() ?: show.artworkUrl,
                     videoId = videoId,
-                    publishedText = renderer.o("secondTitle").runs().takeIf { it.isNotBlank() },
+                    publishedText = renderer.o("subtitle").runs().takeIf { it.isNotBlank() },
                     durationText = renderer.o("playbackProgress")
                         .o("musicPlaybackProgressRenderer").o("durationText").runs()
                         .takeIf { it.isNotBlank() },
