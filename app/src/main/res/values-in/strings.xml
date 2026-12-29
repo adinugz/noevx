@@ -1664,4 +1664,6 @@
     <string name="eq_ui_signal_path">Signal path</string>
     <string name="eq_ui_jadoo_active">JadOO DSP</string>
     <string name="eq_ui_jadoo_inactive">JadOO off</string>
+    <string name="solid_dynamic">Solid Dinamis</string>
+    <string name="solid_dynamic_subtitle">Bar mengikuti warna cover lagu yang diputar</string>
 </resources>

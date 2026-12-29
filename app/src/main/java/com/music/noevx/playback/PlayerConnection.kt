@@ -39,6 +39,7 @@ import com.music.noevx.download.Downloads
 import com.music.noevx.ui.rememberIsForeground
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -351,7 +352,7 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
             position.report(player.currentPosition.coerceAtLeast(0L))
             state = state.copy(
                 song = item?.toSong(),
-                isPlaying = player.isPlaying,
+                isPlaying = TransportIntent.playIntent.value ?: player.isPlaying,
                 durationMs = player.duration.coerceAtLeast(0L),
                 error = error,
                 isLoading = player.playbackState == Player.STATE_BUFFERING,
@@ -412,7 +413,10 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
         }
         player.addListener(listener)
         sync(rebuildQueue = true)
-        onDispose { player.removeListener(listener) }
+        val intentJob = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            TransportIntent.playIntent.collect { sync(error = state.error) }
+        }
+        onDispose { intentJob.cancel(); player.removeListener(listener) }
     }
 
     // Only while the app is on screen. The poll exists to move a scrubber, and

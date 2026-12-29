@@ -70,6 +70,7 @@ import com.music.noevx.data.settings.AppSettings
 import com.music.noevx.ui.haptics.Haptic
 import com.music.noevx.ui.haptics.rememberHaptics
 import com.music.noevx.ui.theme.AccentPastel
+import com.music.noevx.ui.theme.rememberArtworkPalette
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -265,11 +266,21 @@ fun FloatingBottomBar(
      * now. Defaults to the last tab for other callers.
      */
     standaloneIndex: Int = tabs.lastIndex,
+    /** The playing track's cover: Solid wears its colour, Frost/Glass sample. */
+    artworkUrl: String? = null,
     modifier: Modifier = Modifier,
 ) {
     if (tabs.size < 2) return
-    val container = MaterialTheme.colorScheme.surface
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val solidDynamic by AppSettings.solidDynamic.collectAsStateWithLifecycle()
+    // Solid dynamic: the bar takes the cover's own elevated tint instead of
+    // the flat theme surface. Frost and Glass keep sampling what is behind.
+    val palette = rememberArtworkPalette(artworkUrl)
+    val container = if (reduceDynamicBlur && solidDynamic && artworkUrl != null) {
+        palette.elevated
+    } else {
+        MaterialTheme.colorScheme.surface
+    }
     val useGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val haptics = rememberHaptics()
@@ -451,10 +462,12 @@ private fun SlidingPillTabs(
                     detectTapGestures { offset ->
                         val target = (offset.x / slotPx).toInt()
                             .coerceIn(0, pillTabs.size - 1)
-                        if (target != selectedIndex) {
-                            haptics.play(Haptic.Select)
-                            onTabSelected(target)
-                        }
+                        // Re-tap must reach MainActivity too: it scrolls
+                        // the active tab to top. This overlay sits above
+                        // the tab clickables, so swallowing the active
+                        // tab here made re-tap do nothing in Frost/Solid.
+                        if (target != selectedIndex) haptics.play(Haptic.Select)
+                        onTabSelected(target)
                     }
                 }
                 .pointerInput(pillTabs.size, selectedIndex) {

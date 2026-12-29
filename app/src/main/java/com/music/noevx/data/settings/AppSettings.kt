@@ -485,6 +485,9 @@ object AppSettings {
     /** Drops haze blur (status bar, mini player, bottom fade, lyrics focus) for a solid-fill look. */
     val reduceDynamicBlur = MutableStateFlow(false)
 
+    /** Solid bars wear the playing cover's tint; off is plain Solid. */
+    val solidDynamic = MutableStateFlow(true)
+
     /** Real backdrop-sampled glass (blur, lens refraction) on the floating nav bar, Android 12+ only. */
     val liquidGlass = MutableStateFlow(false)
     /** Intensitas Liquid Glass 0.1..1 (pola Auris, GPL-3.0). */
@@ -941,6 +944,7 @@ object AppSettings {
         filterAiContent.value = prefs.getBoolean(KEY_FILTER_AI_CONTENT, false)
         smartVersionAlignment.value = prefs.getBoolean(KEY_SMART_VERSION_ALIGNMENT, true)
         reduceDynamicBlur.value = prefs.getBoolean(KEY_REDUCE_BLUR, false)
+        solidDynamic.value = prefs.getBoolean(KEY_SOLID_DYNAMIC, true)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
         liquidGlassIntensity.value = prefs.getFloat(KEY_LIQUID_GLASS_INTENSITY, 1f).coerceIn(0.1f, 1f)
         glassBlurRadius.value = prefs.getFloat(KEY_GLASS_BLUR, 0f).coerceIn(0f, 32f)
@@ -1452,6 +1456,11 @@ object AppSettings {
         val editor = prefs.edit().putBoolean(KEY_REDUCE_BLUR, value)
         if (value) editor.putBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
         editor.apply()
+    }
+
+    fun setSolidDynamic(value: Boolean) {
+        solidDynamic.value = value
+        prefs.edit().putBoolean(KEY_SOLID_DYNAMIC, value).apply()
     }
 
     /** One choice for what bars and menus are made of; see [AppStyle]. */
@@ -2185,6 +2194,7 @@ object AppSettings {
     private const val KEY_FILTER_AI_CONTENT = "filter_ai_content"
     private const val KEY_SMART_VERSION_ALIGNMENT = "smart_version_alignment"
     private const val KEY_REDUCE_BLUR = "reduce_dynamic_blur"
+    private const val KEY_SOLID_DYNAMIC = "solid_dynamic"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
     private const val KEY_LIQUID_GLASS_INTENSITY = "liquid_glass_intensity"
     private const val KEY_GLASS_BLUR = "glass_blur_radius"

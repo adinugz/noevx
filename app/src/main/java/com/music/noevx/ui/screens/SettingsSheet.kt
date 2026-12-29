@@ -345,6 +345,7 @@ fun SettingsScreen(
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    val solidDynamic by AppSettings.solidDynamic.collectAsStateWithLifecycle()
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
     val glassBlur by AppSettings.glassBlurRadius.collectAsStateWithLifecycle()
     val glassRefH by AppSettings.glassRefractionHeight.collectAsStateWithLifecycle()
@@ -1031,6 +1032,27 @@ fun SettingsScreen(
                     onSelect = { AppSettings.setAppStyle(appStyleChoices[it]) },
                     modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
+            }
+            if (AppStyle.of(liquidGlass, reduceDynamicBlur) == AppStyle.SOLID) {
+                val solidDynamicTitle = stringResource(R.string.solid_dynamic)
+                row(solidDynamicTitle, "solid", "dynamic", "cover", "colour", "color") {
+                    SettingsRow(
+                        icon = SfIcons.AutoAwesome,
+                        title = solidDynamicTitle,
+                        subtitle = stringResource(R.string.solid_dynamic_subtitle),
+                        trailing = {
+                            Switch(
+                                checked = solidDynamic,
+                                onCheckedChange = AppSettings::setSolidDynamic,
+                                colors = SwitchDefaults.colors(
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                    checkedBorderColor = MaterialTheme.colorScheme.primary,
+                                ),
+                            )
+                        },
+                        onClick = { AppSettings.setSolidDynamic(!solidDynamic) },
+                    )
+                }
             }
             if (liquidGlassSupported &&
                 AppStyle.of(liquidGlass, reduceDynamicBlur) == AppStyle.GLASS

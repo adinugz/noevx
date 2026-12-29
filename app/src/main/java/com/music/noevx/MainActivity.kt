@@ -4968,7 +4968,7 @@ private fun NoevxApp(
                         libraryShowAll == null && podcastShowAll == null && settingsSubScreen == null &&
                         !showSpotify && !showSettings && !showAccountScrobbling &&
                         !showSources && !showListenTogether && !showWearOs &&
-                        !showEqualizer && !showReplay && !showHistory && !searchOpen
+                        !showEqualizer && !showReplay && !showHistory && (!searchOpen || index == TAB_SEARCH)
                     if (atTabRoot) {
                         scope.launch { currentListState.animateScrollToItem(0) }
                     }
@@ -4992,7 +4992,8 @@ private fun NoevxApp(
                     showSpotify = false
                     libraryShowAll = null
                     podcastShowAll = null
-                    searchOpen = false
+                    // A re-tap on Search scrolls its results; it does not close them.
+                    searchOpen = atTabRoot && searchOpen
                     selectedTab = index
                 }
 
@@ -6181,6 +6182,7 @@ private fun BottomBars(
             standaloneIndex = TAB_SEARCH,
             hazeState = hazeState,
             onTabSelected = onTabSelected,
+            artworkUrl = player.song?.thumbnailUrl,
         )
     }
 }

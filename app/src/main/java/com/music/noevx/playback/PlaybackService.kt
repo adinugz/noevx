@@ -6,6 +6,7 @@ import android.content.Intent
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.media.audiofx.AudioEffect
@@ -313,6 +314,12 @@ private fun Song.canStartStation(): Boolean =
  * whole life; [CrossfadeController] rides on top of it as volume automation.
  */
 @UnstableApi
+// Mochy's playIntent pattern: what the user pressed, shown at once while
+// the player catches up over the fade; null follows the player.
+object TransportIntent {
+    val playIntent = kotlinx.coroutines.flow.MutableStateFlow<Boolean?>(null)
+}
+
 class PlaybackService : MediaLibraryService() {
 
     private var mediaSession: MediaLibrarySession? = null
@@ -861,6 +868,7 @@ class PlaybackService : MediaLibraryService() {
             // session is currently pointed at.
             val exoPlayer = player ?: return
             playingSignal.value = isPlaying
+            if (isPlaying) requestAudioFocus()
             // The only number that describes what a listener actually
             // waits through. Every other timing in this app measures one
             // leg of getting a track started — a resolve, a client walk, an
@@ -1866,6 +1874,8 @@ class PlaybackService : MediaLibraryService() {
         deferPlayToParty = { partySync?.shouldDeferPlay() == true },
         lockedTransport = { playing -> partySync?.onLockedTransport(playing) == true },
         cast = speakers,
+        fadePlay = { fadePlay() },
+        fadePause = { fadePause() },
     ) { lastPublishedSubtitle }
 
     /**
@@ -3253,7 +3263,7 @@ class PlaybackService : MediaLibraryService() {
         .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, loudness))
         .setMediaSourceFactory(requireNotNull(mediaSourceFactory))
         .setLoadControl(farBufferingLoadControl())
-        .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
+        .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ false)
         .setHandleAudioBecomingNoisy(ownsSession)
         // Back restarts the track once you're this far into it; only a
         // press before that steps to the previous one.
@@ -3322,7 +3332,7 @@ class PlaybackService : MediaLibraryService() {
      * the song you are listening to, which is whichever one the session is on.
      */
     private fun setSessionOwner(target: ExoPlayer, owns: Boolean) {
-        target.setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ owns)
+        target.setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ false)
         target.setHandleAudioBecomingNoisy(owns)
     }
 
@@ -6279,8 +6289,16 @@ class PlaybackService : MediaLibraryService() {
     private fun watchDirectWindow() {
         scope.launch {
             while (isActive) {
-                driveDirectWindow()
-                delay(DIRECT_WINDOW_STEP_MS)
+                if (player?.isPlaying == true) {
+                    driveDirectWindow()
+                    delay(DIRECT_WINDOW_STEP_MS)
+                } else {
+                    // Paused: the read-ahead window cannot move, so sleep
+                    // until sound resumes instead of ticking every 500ms.
+                    withTimeoutOrNull(SAMPLER_RESUME_RECHECK_MS) {
+                        playingSignal.first { it }
+                    }
+                }
             }
         }
     }
@@ -6416,9 +6434,179 @@ class PlaybackService : MediaLibraryService() {
             SleepTimer.deadline.collectLatest { deadline ->
                 if (deadline == null) return@collectLatest
                 val remaining = deadline - SystemClock.elapsedRealtime()
-                if (remaining > 0) delay(remaining)
-                player?.pause()
+                // The last 30 seconds are a fade to silence, not a cut.
+                val fadeMs = minOf(SLEEP_FADE_MS, remaining.coerceAtLeast(0L))
+                if (remaining > fadeMs) delay(remaining - fadeMs)
+                val exoPlayer = player
+                if (exoPlayer != null && exoPlayer.isPlaying && fadeMs > 0L &&
+                    crossfade?.isTransitioning() != true
+                ) {
+                    try {
+                        rampVolume(exoPlayer, exoPlayer.volume, 0f, fadeMs)
+                        exoPlayer.pause()
+                    } finally {
+                        exoPlayer.volume = 1f
+                    }
+                } else {
+                    exoPlayer?.pause()
+                }
                 SleepTimer.cancel()
+            }
+        }
+    }
+
+    // ---- Volume fade + audio focus -------------------------------------
+    //
+    // One fade mechanism for manual pause/play, the sleep timer above and
+    // audio-focus changes (a WhatsApp story, another video): ramp the
+    // session player's volume instead of cutting it. Crossfade owns the
+    // volume while a blend is in flight, and a party owns timing, so both
+    // skip the fade and take the plain transport.
+
+    private var fadeJob: Job? = null
+    // A fade-out pause is still "playing" to the player for 350ms, so the
+    // button still reads pause and a second tap lands here as another
+    // pause. That tap must finish the pause at once, never restart the
+    // fade — restarting is what made one tap feel swallowed.
+    @Volatile private var fadePausing = false
+    private var resumeOnFocusGain = false
+    private var ducked = false
+    private var audioFocusRequest: AudioFocusRequest? = null
+
+    private fun fadeEligible(): ExoPlayer? {
+        val exoPlayer = player ?: return null
+        if (speakers.active) return null
+        if (ListenTogether.state.value.inParty) return null
+        if (crossfade?.isTransitioning() == true) return null
+        return exoPlayer
+    }
+
+    /** Fade in from silence; false when the caller should just play. */
+    private fun fadePlay(): Boolean {
+        val exoPlayer = fadeEligible() ?: return false
+        if (fadePausing) {
+            // Play pressed during fade-out: cancel the pause, ramp back.
+            TransportIntent.playIntent.value = true
+            fadePausing = false
+            fadeJob?.cancel()
+            fadeJob = scope.launch {
+                try { rampVolume(exoPlayer, exoPlayer.volume, 1f, TRANSPORT_FADE_MS) }
+                finally { TransportIntent.playIntent.value = null }
+            }
+            return true
+        }
+        if (exoPlayer.isPlaying) return false
+        fadeJob?.cancel()
+        TransportIntent.playIntent.value = true
+        exoPlayer.volume = 0f
+        exoPlayer.play()
+        fadeJob = scope.launch {
+            try { rampVolume(exoPlayer, 0f, 1f, TRANSPORT_FADE_MS) }
+            finally { TransportIntent.playIntent.value = null }
+        }
+        return true
+    }
+
+    /** Fade out, then pause; false when the caller should just pause. */
+    private fun fadePause(): Boolean {
+        val exoPlayer = fadeEligible() ?: return false
+        if (fadePausing) {
+            // Second tap while fading: pause now, do not restart fade.
+            fadePausing = false
+            TransportIntent.playIntent.value = null
+            fadeJob?.cancel()
+            exoPlayer.pause()
+            exoPlayer.volume = 1f
+            return true
+        }
+        if (!exoPlayer.isPlaying) return false
+        fadeJob?.cancel()
+        TransportIntent.playIntent.value = false
+        fadePausing = true
+        fadeJob = scope.launch {
+            try {
+                rampVolume(exoPlayer, exoPlayer.volume, 0f, TRANSPORT_FADE_MS)
+                exoPlayer.pause()
+            } finally {
+                fadePausing = false
+                TransportIntent.playIntent.value = null
+                exoPlayer.volume = 1f
+            }
+        }
+        return true
+    }
+
+    private suspend fun rampVolume(
+        exoPlayer: ExoPlayer,
+        from: Float,
+        to: Float,
+        durationMs: Long,
+    ) {
+        val steps = (durationMs / FADE_STEP_MS).toInt().coerceAtLeast(1)
+        for (step in 1..steps) {
+            delay(FADE_STEP_MS)
+            val p = step.toFloat() / steps; exoPlayer.volume = from + (to - from) * (p * p * (3f - 2f * p))
+        }
+        exoPlayer.volume = to
+    }
+
+    private fun requestAudioFocus() {
+        val audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
+        val request = audioFocusRequest ?: AudioFocusRequest.Builder(
+            AudioManager.AUDIOFOCUS_GAIN,
+        )
+            .setAudioAttributes(
+                android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build(),
+            )
+            .setOnAudioFocusChangeListener { change -> onAudioFocusChange(change) }
+            .build()
+            .also { audioFocusRequest = it }
+        audioManager.requestAudioFocus(request)
+    }
+
+    private fun onAudioFocusChange(change: Int) {
+        scope.launch {
+            val exoPlayer = player ?: return@launch
+            when (change) {
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
+                    // A story or another video took the speaker: fade out,
+                    // pause, and come back faded in when it lets go.
+                    if (exoPlayer.isPlaying) {
+                        resumeOnFocusGain = true
+                        fadePause()
+                    }
+                }
+                AudioManager.AUDIOFOCUS_LOSS -> {
+                    resumeOnFocusGain = false
+                    fadePause()
+                }
+                AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
+                    if (exoPlayer.isPlaying && crossfade?.isTransitioning() != true) {
+                        ducked = true
+                        fadeJob?.cancel()
+                        fadeJob = launch {
+                            rampVolume(exoPlayer, exoPlayer.volume, DUCK_VOLUME, TRANSPORT_FADE_MS)
+                        }
+                    }
+                }
+                AudioManager.AUDIOFOCUS_GAIN -> {
+                    when {
+                        resumeOnFocusGain -> {
+                            resumeOnFocusGain = false
+                            fadePlay()
+                        }
+                        ducked -> {
+                            ducked = false
+                            fadeJob?.cancel()
+                            fadeJob = launch {
+                                rampVolume(exoPlayer, exoPlayer.volume, 1f, TRANSPORT_FADE_MS)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -7111,10 +7299,17 @@ class PlaybackService : MediaLibraryService() {
         if (!noequLoudnessPollStarted) {
             noequLoudnessPollStarted = true
             scope.launch {
-                while (true) {
-                    delay(1000)
-                    if (AppSettings.noequLoudness.value && AppSettings.noequEnabled.value) {
-                        recomputeNoequLoudness()
+                while (isActive) {
+                    if (player?.isPlaying == true) {
+                        delay(1000)
+                        if (AppSettings.noequLoudness.value && AppSettings.noequEnabled.value) {
+                            recomputeNoequLoudness()
+                        }
+                    } else {
+                        // Paused: nothing to compensate, sleep until play.
+                        withTimeoutOrNull(SAMPLER_RESUME_RECHECK_MS) {
+                            playingSignal.first { it }
+                        }
                     }
                 }
             }
@@ -7788,6 +7983,9 @@ class PlaybackService : MediaLibraryService() {
         private val lockedTransport: (Boolean) -> Boolean,
         /** Cast or the watch, whichever is the speaker — its clock is what this reports. */
         private val cast: RemoteSpeaker,
+        /** Manual transport fades, owned by the service; false = do it plain. */
+        private val fadePlay: () -> Boolean,
+        private val fadePause: () -> Boolean,
         private val getSubtitle: () -> String?,
     ) : ForwardingPlayer(player), CastSink {
 
@@ -7995,6 +8193,7 @@ class PlaybackService : MediaLibraryService() {
                 cast.play()
                 return
             }
+            if (fadePlay()) return
             super.play()
         }
 
@@ -8005,6 +8204,7 @@ class PlaybackService : MediaLibraryService() {
                 cast.pause()
                 return
             }
+            if (fadePause()) return
             super.pause()
         }
 
@@ -8025,6 +8225,7 @@ class PlaybackService : MediaLibraryService() {
                 if (playWhenReady) cast.play() else cast.pause()
                 return
             }
+            if (if (playWhenReady) fadePlay() else fadePause()) return
             super.setPlayWhenReady(playWhenReady)
         }
 
@@ -9141,6 +9342,10 @@ class PlaybackService : MediaLibraryService() {
          * not a cadence: the listener's word normally wakes it at once.
          */
         const val SAMPLER_RESUME_RECHECK_MS = 60_000L
+        const val TRANSPORT_FADE_MS = 350L
+        const val SLEEP_FADE_MS = 30_000L
+        const val FADE_STEP_MS = 16L
+        const val DUCK_VOLUME = 0.2f
 
         /** Bounds on a track's normalization gain, in millibels: the range the platform LoudnessEnhancer this replaced accepted. */
         const val MIN_LOUDNESS_GAIN_MB = -1500

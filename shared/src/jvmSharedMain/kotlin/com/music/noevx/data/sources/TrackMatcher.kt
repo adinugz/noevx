@@ -157,7 +157,8 @@ object TrackMatcher {
         return candidates
             .mapNotNull { candidate ->
                 val got = parseTitle(candidate.title, candidate.artist)
-                if (wanted.core != got.core || wanted.versions != got.versions) return@mapNotNull null
+                if ((wanted.core != got.core && cjkRomanized(wanted.core) != cjkRomanized(got.core)) ||
+                    wanted.versions != got.versions) return@mapNotNull null
                 val artist = artistScore(target.artist, candidate.artist) ?: return@mapNotNull null
                 val duration = target.durationSec?.let { expected ->
                     secondsOf(candidate.durationText)?.let { actual -> -abs(expected - actual) }
@@ -218,7 +219,7 @@ object TrackMatcher {
         // Latin), so same-script packaging never rescues a different title.
         val isTitleMatch = when {
             wanted.core == got.core -> true
-            romajiOf(wanted.core) == romajiOf(got.core) -> true
+            cjkRomanized(wanted.core) == cjkRomanized(got.core) -> true
             isTranslationMatch(wanted, got) -> true
             wanted.core.length <= 3 || got.core.length <= 3 -> false
             else -> wanted.core.contains(got.core) || got.core.contains(wanted.core)
@@ -557,11 +558,62 @@ object TrackMatcher {
      * every non-Latin catalogue out of matching entirely.
      */
     internal fun normalize(text: String): String =
-        Normalizer.normalize(text, Normalizer.Form.NFKC)
+        // Accent-folded (Beyoncé == Beyonce, Queensrÿche == Queensryche):
+        // NFD, drop combining marks, then NFC recompose — the recompose is
+        // load-bearing, bare NFD decomposes Hangul syllables to jamo and
+        // kana dakuten, which the CJK checks below do not recognise.
+        Normalizer.normalize(
+            Normalizer.normalize(text, Normalizer.Form.NFKC)
+                .let { Normalizer.normalize(it, Normalizer.Form.NFD) }
+                .replace(COMBINING_MARKS, ""),
+            Normalizer.Form.NFC,
+        )
             .lowercase(Locale.ROOT)
             .replace("&", " and ")
             .replace(CJK_OPEN, "(")
             .replace(CJK_CLOSE, ")")
+            // Letters with no canonical decomposition.
+            .replace("ø", "o").replace("æ", "ae").replace("ß", "ss")
+            .replace("đ", "d").replace("ł", "l").replace("þ", "th")
+            .replace("ð", "d")
+
+    private val COMBINING_MARKS = Regex("""\p{InCombiningDiacriticalMarks}+""")
+
+    /**
+     * Kana and Hangul in Latin letters — the two CJK scripts with an
+     * algorithmic reading. Kanji/Hanzi stay exact-only (no reading without
+     * a dictionary). Identity comparisons run both sides through this so
+     * ヨルシカ meets Yorushika and 방탄소년단 meets Bangtansonyeondan.
+     */
+    internal fun cjkRomanized(text: String): String = romajiOf(hangulRomanized(text))
+
+    /** Revised Romanization of Hangul syllables; anything else passes through. */
+    internal fun hangulRomanized(text: String): String {
+        if (text.none { it in '\uAC00'..'\uD7A3' }) return text
+        val out = StringBuilder()
+        for (c in text) {
+            if (c !in '\uAC00'..'\uD7A3') { out.append(c); continue }
+            val syllable = c.code - 0xAC00
+            out.append(HANGUL_INITIAL[syllable / 588])
+            out.append(HANGUL_MEDIAL[(syllable % 588) / 28])
+            out.append(HANGUL_FINAL[syllable % 28])
+        }
+        return out.toString()
+    }
+
+    private val HANGUL_INITIAL = listOf(
+        "g", "kk", "n", "d", "tt", "r", "m", "b", "pp", "s", "ss", "",
+        "j", "jj", "ch", "k", "t", "p", "h",
+    )
+    private val HANGUL_MEDIAL = listOf(
+        "a", "ae", "ya", "yae", "eo", "e", "yeo", "ye", "o", "wa", "wae",
+        "oe", "yo", "u", "wo", "we", "wi", "yu", "eu", "ui", "i",
+    )
+    private val HANGUL_FINAL = listOf(
+        "", "k", "k", "ks", "n", "nj", "nh", "t", "l", "lk", "lm", "lb",
+        "ls", "lt", "lp", "lh", "m", "p", "bs", "t", "t", "ng", "t", "t",
+        "k", "t", "p", "t",
+    )
 
     /**
      * Latin that actually files the track. A head holding nothing but a take
@@ -696,15 +748,22 @@ object TrackMatcher {
      * "Atif Aslam, Tulsi Kumar". Single letters go — an initialled
      * "A. R. Rahman" and a plain "AR Rahman" are the same person.
      */
-    internal fun artistNames(value: String): Set<List<String>> = normalize(value)
-        .split(ARTIST_SEPARATORS)
-        .map { name ->
-            name.split(WORD_SPLIT)
-                .map { it.replace(NON_ALNUM, "") }
-                .filter { it.length > 1 }
-        }
-        .filter { it.isNotEmpty() }
-        .toSet()
+    internal fun artistNames(value: String): Set<List<String>> {
+        val names = normalize(value)
+            .split(ARTIST_SEPARATORS)
+            .map { name ->
+                name.split(WORD_SPLIT)
+                    .map { it.replace(NON_ALNUM, "") }
+                    .filter { it.length > 1 }
+            }
+            .filter { it.isNotEmpty() }
+        // The same credit in the other script is the same artist:
+        // ヨルシカ also answers to Yorushika, 방탄소년단 to Bangtansonyeondan.
+        val romanized = names.map { name ->
+            name.map { cjkRomanized(it) }.filter { it.length > 1 }
+        }.filter { it.isNotEmpty() }
+        return (names + romanized).toSet()
+    }
 
     private fun sameArtist(a: List<String>, b: List<String>) = runOf(a, b) || runOf(b, a)
 
@@ -750,7 +809,7 @@ object TrackMatcher {
     private fun albumScore(wanted: String?, got: String?): Int {
         val want = albumKey(wanted) ?: return 0
         val have = albumKey(got) ?: return 0
-        return if (want == have) ALBUM_EXACT else 0
+        return if (want == have || cjkRomanized(want) == cjkRomanized(have)) ALBUM_EXACT else 0
     }
 
     /**

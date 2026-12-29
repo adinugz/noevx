@@ -1873,7 +1873,7 @@ object InnertubeParser {
      * whole segment must be the runtime — a name like "5 Seconds of Summer"
      * is never at risk.
      */
-    private val DURATION = Regex("""\d{1,3}[.:]\d{2}""")
+    private val DURATION = Regex("""\d{1,3}[.:]\d{2}(?:[.:]\d{2})?""")
     private val YEAR = Regex("""\d{4}""")
     /**
      * A counted quantity rather than a name — "12.4M plays", "13 songs",
