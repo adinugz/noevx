@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.music.noevx.BuildConfig
+import com.music.noevx.data.settings.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -94,7 +95,9 @@ object AppUpdateChecker {
             fun feedNotes(key: String) = feed[key]?.jsonArray
                 ?.mapNotNull { it.jsonPrimitive.contentOrNull?.takeIf { s -> s.isNotBlank() } }
                 ?.joinToString("\n\n")?.takeIf { it.isNotBlank() }
-            val notes = if (Locale.getDefault().language == "in" || Locale.getDefault().language == "id") {
+            val appLanguage = AppSettings.appLanguage.value.substringBefore("-").lowercase()
+            val language = appLanguage.ifBlank { Locale.getDefault().language }
+            val notes = if (language == "in" || language == "id") {
                 feedNotes("notes")
             } else {
                 feedNotes("notesEn") ?: feedNotes("notes")

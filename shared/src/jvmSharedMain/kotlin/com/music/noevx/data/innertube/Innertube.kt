@@ -563,9 +563,22 @@ object Innertube {
                 params?.let { put("params", it) }
             }
         } else {
-            postMusic("browse") {
-                put("browseId", browseId)
-                params?.let { put("params", it) }
+            runCatching {
+                postMusic("browse") {
+                    put("browseId", browseId)
+                    params?.let { put("params", it) }
+                }
+            }.getOrElse { error ->
+                // Public artist/album/playlist pages must not die with a
+                // stale guest visitor id or a rejected session: retry once
+                // as a clean anonymous guest, like Podcast browse.
+                val publicPage = browseId.startsWith("UC") || browseId.startsWith("MPRE") ||
+                    browseId.startsWith("OLAK") || browseId.startsWith("VL") || browseId.startsWith("PL")
+                if (!publicPage) throw error
+                postMusicAnonymous("browse", stripVisitor = true, retry = retry) {
+                    put("browseId", browseId)
+                    params?.let { put("params", it) }
+                }
             }
         }
 
@@ -678,6 +691,7 @@ object Innertube {
         if (anonymous) {
             postMusicAnonymous(
                 "search",
+                stripVisitor = true,
                 regionOverride = regionOverride,
                 podcastClient = podcastClient,
                 retry = retry,
