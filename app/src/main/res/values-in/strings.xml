@@ -710,6 +710,7 @@
     <string name="all_time">Sepanjang waktu</string>
 
     <!-- Listen together -->
+    <string name="room_tab">Ruang</string>
     <string name="listen_together">Dengar Bareng</string>
     <string name="listen_together_create_failed">Gagal membuat sesi Dengar Bareng.</string>
     <string name="listen_together_subtitle">Bagikan kode untuk mendengarkan musik secara bersama</string>
@@ -1445,14 +1446,6 @@
     <string name="onboarding_name_footer">Teman akan melihatnya saat Anda memakai Dengar Bareng. Anda bisa mengubahnya nanti di Pengaturan.</string>
     <string name="onboarding_next">Berikutnya</string>
     <string name="onboarding_connect_title">Hubungkan akun YouTube Anda</string>
-    <string name="onboarding_source_title">Pilih sumber musikmu</string>
-    <string name="onboarding_source_body">Pilih asal beranda dan pencarianmu. Bisa diganti nanti.</string>
-    <string name="onboarding_source_youtube">YouTube Music</string>
-    <string name="onboarding_source_spotify">Spotify</string>
-    <string name="onboarding_source_guest">Lanjut tanpa login</string>
-    <string name="onboarding_spotify_title">Hubungkan Spotify</string>
-    <string name="onboarding_spotify_sign_in">Login Spotify</string>
-    <string name="onboarding_spotify_disclaimer">Pakai akun cadangan, jangan akun utama. Spotify bisa menangguhkan akun yang dipakai dengan cara ini.</string>
     <string name="onboarding_connect_body">Bawa pustaka, playlist, dan mix Anda, lalu mulai Dengar Bareng dengan teman.</string>
     <string name="onboarding_sign_in_google">Masuk dengan Google</string>
     <string name="onboarding_skip_sign_in">Lewati masuk</string>

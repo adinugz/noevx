@@ -205,7 +205,6 @@ import coil3.compose.AsyncImage
 import com.music.noevx.ui.components.AccountProfileSelector
 import com.music.noevx.ui.components.SpotifyImportAlert
 import com.music.noevx.ui.screens.SettingsCategory
-import com.music.noevx.ui.screens.SpotifyPlayerTestScreen
 import com.music.noevx.ui.screens.WearOsScreen
 import com.music.noevx.ui.screens.AccountAndScrobblingScreen
 import com.music.noevx.ui.screens.EqualizerScreen
@@ -944,10 +943,8 @@ private fun NoevxApp(
     var activeRadioSeed by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val onboardingComplete by AppSettings.onboardingComplete.collectAsStateWithLifecycle()
-    val musicSourceChosen by AppSettings.musicSourceChosen.collectAsStateWithLifecycle()
-    val musicSource by AppSettings.musicSource.collectAsStateWithLifecycle()
     val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
-    val onboardingNeeded = !onboardingComplete || !musicSourceChosen
+    val onboardingNeeded = !onboardingComplete
     // Held through the slide away as well, so the glyphs don't turn dark over
     // the mesh while it is still on its way off the screen.
     val onboardingShown = remember { MutableTransitionState(onboardingNeeded) }
@@ -1260,6 +1257,7 @@ private fun NoevxApp(
     var controllerRebindEpoch by remember { mutableIntStateOf(0) }
     val controller = rememberMediaController(controllerRebindEpoch)
     val player = rememberPlayerState(controller)
+    val effectivePlayer = player
     // A resume in a party is performed on the instant the server schedules, not
     // when it was pressed, and nothing about the player moves in between — so
     // the transport spends that round trip drawn as though the tap never landed.
@@ -1651,6 +1649,7 @@ private fun NoevxApp(
     // a fold. Keyed on the labels so a locale change still rebuilds it.
     val homeLabel = stringResource(R.string.home)
     val playLabel = stringResource(R.string.play)
+    val partyLabel = stringResource(R.string.room_tab)
     val libraryLabel = stringResource(R.string.library)
     val searchLabel = stringResource(R.string.search)
     val historyLabel = stringResource(R.string.history)
@@ -1661,9 +1660,10 @@ private fun NoevxApp(
     val sharedLinkLabel = stringResource(R.string.shared_link)
     val andaLabel = stringResource(R.string.anda)
     val podcastsLabel = stringResource(R.string.podcasts)
-    val tabs = remember(homeLabel, libraryLabel, searchLabel) {
+    val tabs = remember(homeLabel, partyLabel, libraryLabel, searchLabel) {
         listOf(
             BottomTab(homeLabel, NoevxIcons.Home),
+            BottomTab(partyLabel, SfIcons.Groups),
             BottomTab(libraryLabel, NoevxIcons.TabLibrary),
             BottomTab(searchLabel, NoevxIcons.TabSearch),
         )
@@ -3644,8 +3644,8 @@ private fun NoevxApp(
                                 showAccountScrobbling = true
                             },
                             onEqualizer = {
-                                settingsSubScreen = "equalizer"
-                                showEqualizer = true
+                                    settingsSubScreen = "equalizer"
+                                    showEqualizer = true
                             },
                             onOpenReplay = {
                                 settingsSubScreen = "replay"
@@ -3659,8 +3659,8 @@ private fun NoevxApp(
                                 showSources = true
                             },
                             onListenTogether = {
-                                settingsSubScreen = "listen_together"
-                                showListenTogether = true
+                                    settingsSubScreen = "listen_together"
+                                    showListenTogether = true
                             },
                             onWearOs = {
                                 settingsSubScreen = "wear_os"
@@ -4172,14 +4172,7 @@ private fun NoevxApp(
                             contentPadding = listPadding,
                         )
                     } else when (key.removePrefix(TAB_KEY).toIntOrNull() ?: selectedTab) {
-                        TAB_HOME -> if (musicSource == "spotify") {
-                            SpotifyPlayerTestScreen(
-                                signedIn = spotifyToken.isNotBlank(),
-                                onSignIn = { showSpotifyLogin = true },
-                                onBeforePlay = { controller?.pause() },
-                                contentPadding = listPadding,
-                            )
-                        } else HomeScreen(
+                        TAB_HOME -> HomeScreen(
                             state = homeState,
                             listState = homeListState,
                             shelfStateFor = homeShelfStateFor,
@@ -4365,6 +4358,22 @@ private fun NoevxApp(
                                 openSimilar(group.artistId)
                             },
                             showHeroSlot = true,
+                        )
+                        TAB_PARTY -> ListenTogetherScreen(
+                            signedIn = signedIn,
+                            inviteCode = activeJamInviteCode,
+                            inviteServer = activeJamInviteServer,
+                            onInviteHandled = {
+                                activeJamInviteCode = null
+                                activeJamInviteServer = null
+                            },
+                            onSignIn = {
+                                showSettings = false
+                                webSession = WebSessionMode.SIGN_IN
+                            },
+                            contentPadding = listPadding,
+                            onEditServer = { editingPartyServer = true },
+                            onOpenChat = { /* chat pribadi diparkir */ },
                         )
                         TAB_SEARCH -> if (searchOpen) SearchScreen(
                             query = query,
@@ -4933,7 +4942,7 @@ private fun NoevxApp(
 
                 // Drawn before the bars so their own glass reads on top of it.
                 BottomFadeScrim(
-                    withMiniPlayer = player.song != null,
+                    withMiniPlayer = effectivePlayer.song != null,
                     // Not the wash: by the foot of the screen the page has finished
                     // easing out of it and into this, so this is what is actually
                     // under the tab bar.
@@ -5002,7 +5011,7 @@ private fun NoevxApp(
                     selectedTab = selectedTab,
                     onTabSelected = onTabSelected,
                     navBarScroll = navBarScroll,
-                    player = player,
+                    player = effectivePlayer,
                     playPauseBusy = playPauseBusy,
                     onPlayPause = togglePlayPause,
                     controller = controller,
@@ -5804,8 +5813,9 @@ private object PlayerSheetShape : Shape {
 }
 
 private const val TAB_HOME = 0
-private const val TAB_LIBRARY = 1
-private const val TAB_SEARCH = 2
+private const val TAB_PARTY = 1
+private const val TAB_LIBRARY = 2
+private const val TAB_SEARCH = 3
 /** Anda diparkir (2026-12-16): kode tetap, tab hilang dari navbar. */
 
 /**
@@ -6084,6 +6094,8 @@ private fun BottomBars(
     onBlockedControl: () -> Unit,
     activeDock: PlayerDock?,
     onDismiss: () -> Unit,
+    onNextOverride: (() -> Unit)? = null,
+    onPreviousOverride: (() -> Unit)? = null,
 ) {
     if (glassActive) Column(
         modifier = modifier
@@ -6117,9 +6129,9 @@ private fun BottomBars(
             isPlaying = player.isPlaying,
             isLoading = playPauseBusy,
             onPlayPause = onPlayPause,
-            onNext = { controller?.seekToNextMediaItem() },
-            onPrevious = { controller?.seekToPrevious() },
-            onExpand = if (reducePlayerMotion) onOpenPlayer else playerSheetMotion::open,
+            onNext = onNextOverride ?: { controller?.seekToNextMediaItem(); Unit },
+            onPrevious = onPreviousOverride ?: { controller?.seekToPrevious(); Unit },
+            onExpand = if (reducePlayerMotion || onNextOverride != null) onOpenPlayer else playerSheetMotion::open,
             controlsLocked = controlsLocked,
             onBlockedControl = onBlockedControl,
             dock = activeDock,
@@ -6155,9 +6167,9 @@ private fun BottomBars(
                 isLoading = playPauseBusy,
                 hazeState = hazeState,
                 onPlayPause = onPlayPause,
-                onNext = { controller?.seekToNextMediaItem() },
-                onPrevious = { controller?.seekToPrevious() },
-                onExpand = if (reducePlayerMotion) onOpenPlayer else playerSheetMotion::open,
+                onNext = onNextOverride ?: { controller?.seekToNextMediaItem(); Unit },
+                onPrevious = onPreviousOverride ?: { controller?.seekToPrevious(); Unit },
+                onExpand = if (reducePlayerMotion || onNextOverride != null) onOpenPlayer else playerSheetMotion::open,
                 controlsLocked = controlsLocked,
                 onBlockedControl = onBlockedControl,
                 dock = activeDock,
@@ -7451,15 +7463,11 @@ AnimatedVisibility(
 ) {
     OnboardingScreen(
         signedIn = signedIn,
-        spotifySignedIn = AppSettings.spotifySpdcToken.collectAsStateWithLifecycle().value.isNotBlank(),
-        sourceOnly = onboardingComplete && !AppSettings.musicSourceChosen.collectAsStateWithLifecycle().value,
         initialName = remember {
             ListenTogether.nickname().ifBlank { account?.name.orEmpty() }
         },
         onNameChosen = ListenTogether::setNickname,
         onSignIn = { webSession = WebSessionMode.SIGN_IN },
-        onSpotifySignIn = { showSpotifyLoginState.value = true },
-        onSourceChosen = AppSettings::setMusicSource,
         onFinish = AppSettings::setOnboardingComplete,
     )
 }
