@@ -95,23 +95,30 @@ import com.music.noevx.ui.player.cyclingMeshPalette
 @Composable
 fun OnboardingScreen(
     signedIn: Boolean,
+    spotifySignedIn: Boolean = false,
+    sourceOnly: Boolean = false,
     initialName: String,
     /** Saves the party name. Called on Next, before the second page. */
     onNameChosen: (String) -> Unit,
     /** Opens the Google sign-in. The caller finishes onboarding once it lands. */
     onSignIn: () -> Unit,
+    onSpotifySignIn: () -> Unit = {},
+    onSourceChosen: (String) -> Unit = {},
     onFinish: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var page by rememberSaveable { mutableIntStateOf(PAGE_NAME) }
+    var page by rememberSaveable { mutableIntStateOf(if (sourceOnly) PAGE_SOURCE else PAGE_NAME) }
     var name by rememberSaveable { mutableStateOf(initialName) }
     val focusManager = LocalFocusManager.current
 
-    BackHandler(enabled = page == PAGE_CONNECT) { page = PAGE_NAME }
+    BackHandler(enabled = page > PAGE_NAME && !(sourceOnly && page == PAGE_SOURCE)) { page -= 1 }
     // "Sign in with Google" goes through the app's own sign-in WebView, raised
     // over this page; the account landing is what ends the welcome.
     LaunchedEffect(signedIn, page) {
         if (signedIn && page == PAGE_CONNECT) onFinish()
+    }
+    LaunchedEffect(spotifySignedIn, page) {
+        if (spotifySignedIn && page == PAGE_SPOTIFY) onFinish()
     }
 
     // The mesh never settles on one palette: each crossfade is as long as the
@@ -174,11 +181,27 @@ fun OnboardingScreen(
                             if (chosen.isEmpty()) return@next
                             focusManager.clearFocus()
                             onNameChosen(chosen)
-                            if (signedIn) onFinish() else page = PAGE_CONNECT
+                            page = PAGE_SOURCE
                         },
                     )
+                    PAGE_SOURCE -> SourcePage(
+                        onBack = if (sourceOnly) null else ({ page = PAGE_NAME }),
+                        onChoose = { source ->
+                            onSourceChosen(source)
+                            when (source) {
+                                "youtube" -> if (signedIn) onFinish() else page = PAGE_CONNECT
+                                "spotify" -> page = PAGE_SPOTIFY
+                                else -> onFinish()
+                            }
+                        },
+                    )
+                    PAGE_SPOTIFY -> SpotifyPage(
+                        onBack = { page = PAGE_SOURCE },
+                        onSignIn = onSpotifySignIn,
+                        onSkip = onFinish,
+                    )
                     else -> ConnectPage(
-                        onBack = { page = PAGE_NAME },
+                        onBack = { page = PAGE_SOURCE },
                         onSignIn = onSignIn,
                         onSkip = onFinish,
                     )
@@ -253,6 +276,84 @@ private fun ColumnScope.NamePage(
         onClick = onNext,
         enabled = name.isNotBlank(),
         primary = true,
+    )
+    Spacer(Modifier.height(16.dp))
+}
+
+@Composable
+private fun ColumnScope.SourcePage(
+    onBack: (() -> Unit)?,
+    onChoose: (String) -> Unit,
+) {
+    Spacer(Modifier.height(16.dp))
+    if (onBack != null) BackButton(onBack) else Spacer(Modifier.height(40.dp))
+    Spacer(Modifier.height(20.dp))
+    Title(stringResource(R.string.onboarding_source_title))
+    Spacer(Modifier.height(14.dp))
+    Text(
+        text = stringResource(R.string.onboarding_source_body),
+        style = MaterialTheme.typography.bodyLarge,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
+        color = Color.White.copy(alpha = 0.72f),
+    )
+    Spacer(Modifier.weight(1f))
+    PillButton(
+        label = stringResource(R.string.onboarding_source_youtube),
+        onClick = { onChoose("youtube") },
+        primary = true,
+    )
+    Spacer(Modifier.height(12.dp))
+    PillButton(
+        label = stringResource(R.string.onboarding_source_spotify),
+        onClick = { onChoose("spotify") },
+        primary = false,
+    )
+    Spacer(Modifier.height(10.dp))
+    Text(
+        text = stringResource(R.string.onboarding_spotify_disclaimer),
+        style = MaterialTheme.typography.bodyMedium,
+        color = Color.White.copy(alpha = 0.55f),
+        modifier = Modifier.padding(horizontal = 4.dp),
+    )
+    Spacer(Modifier.height(12.dp))
+    PillButton(
+        label = stringResource(R.string.onboarding_source_guest),
+        onClick = { onChoose("guest") },
+        primary = false,
+    )
+    Spacer(Modifier.height(16.dp))
+}
+
+@Composable
+private fun ColumnScope.SpotifyPage(
+    onBack: () -> Unit,
+    onSignIn: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    Spacer(Modifier.height(16.dp))
+    BackButton(onBack)
+    Spacer(Modifier.height(20.dp))
+    Title(stringResource(R.string.onboarding_spotify_title))
+    Spacer(Modifier.height(14.dp))
+    Text(
+        text = stringResource(R.string.onboarding_spotify_disclaimer),
+        style = MaterialTheme.typography.bodyLarge,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
+        color = Color.White.copy(alpha = 0.72f),
+    )
+    Spacer(Modifier.weight(1f))
+    PillButton(
+        label = stringResource(R.string.onboarding_spotify_sign_in),
+        onClick = onSignIn,
+        primary = true,
+    )
+    Spacer(Modifier.height(12.dp))
+    PillButton(
+        label = stringResource(R.string.onboarding_skip_sign_in),
+        onClick = onSkip,
+        primary = false,
     )
     Spacer(Modifier.height(16.dp))
 }
@@ -434,7 +535,9 @@ private fun BackButton(onClick: () -> Unit) {
 }
 
 private const val PAGE_NAME = 0
-private const val PAGE_CONNECT = 1
+private const val PAGE_SOURCE = 1
+private const val PAGE_CONNECT = 2
+private const val PAGE_SPOTIFY = 3
 
 /** Long enough for a full name; the party server keeps the first 80. */
 private const val NAME_LIMIT = 40

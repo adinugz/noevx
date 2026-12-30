@@ -425,6 +425,10 @@ object AppSettings {
      */
     val onboardingComplete = MutableStateFlow(false)
 
+    /** Chosen music source: "youtube", "spotify", or "guest". */
+    val musicSource = MutableStateFlow("youtube")
+    val musicSourceChosen = MutableStateFlow(false)
+
     /** Requests a sustained high-refresh UI. Off keeps Android's automatic policy. */
     val highPerformanceMode = MutableStateFlow(false)
 
@@ -925,6 +929,8 @@ object AppSettings {
         showNerdStats.value = prefs.getBoolean(KEY_NERD_STATS, false)
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
         onboardingComplete.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
+        musicSource.value = prefs.getString(KEY_MUSIC_SOURCE, "youtube") ?: "youtube"
+        musicSourceChosen.value = prefs.getBoolean(KEY_MUSIC_SOURCE_CHOSEN, false)
         highPerformanceMode.value = prefs.getBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
         performanceRefreshRate.value = normalizePerformanceRefreshRate(
             prefs.getInt(KEY_PERFORMANCE_REFRESH_RATE, DEFAULT_PERFORMANCE_REFRESH_RATE),
@@ -1378,6 +1384,15 @@ object AppSettings {
     fun setOnboardingComplete() {
         onboardingComplete.value = true
         prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
+    }
+
+    fun setMusicSource(value: String) {
+        musicSource.value = value
+        musicSourceChosen.value = true
+        prefs.edit()
+            .putString(KEY_MUSIC_SOURCE, value)
+            .putBoolean(KEY_MUSIC_SOURCE_CHOSEN, true)
+            .apply()
     }
 
     fun setStopOnTaskRemoved(value: Boolean) {
@@ -2177,6 +2192,8 @@ object AppSettings {
     private const val KEY_CACHE_LIMIT = "audio_cache_limit_bytes"
     private const val KEY_REDUCE_ANIMATION = "reduce_animation"
     private const val KEY_ONBOARDING_COMPLETE = "onboarding_complete"
+    private const val KEY_MUSIC_SOURCE = "music_source"
+    private const val KEY_MUSIC_SOURCE_CHOSEN = "music_source_chosen"
     private const val KEY_HIGH_PERFORMANCE_MODE = "high_performance_mode"
     private const val KEY_PERFORMANCE_REFRESH_RATE = "performance_refresh_rate"
     private const val KEY_STOP_ON_TASK_REMOVED = "stop_on_task_removed"

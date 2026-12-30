@@ -648,6 +648,7 @@ private fun NoevxApp(
     val navBarScroll = rememberFloatingTabBarScrollConnection()
     val selectedTabState = rememberSaveable { mutableIntStateOf(0) }
     var selectedTab by selectedTabState
+    if (selectedTab !in 0..TAB_SEARCH) selectedTab = TAB_HOME
     /**
      * Whether the player's sheet is up. The player is always a full-screen
      * take-over raised over the page, on every window size — the library
@@ -942,10 +943,13 @@ private fun NoevxApp(
     var activeRadioSeed by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     val onboardingComplete by AppSettings.onboardingComplete.collectAsStateWithLifecycle()
+    val musicSourceChosen by AppSettings.musicSourceChosen.collectAsStateWithLifecycle()
+    val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    val onboardingNeeded = !onboardingComplete || !musicSourceChosen
     // Held through the slide away as well, so the glyphs don't turn dark over
     // the mesh while it is still on its way off the screen.
-    val onboardingShown = remember { MutableTransitionState(!onboardingComplete) }
-    onboardingShown.targetState = !onboardingComplete
+    val onboardingShown = remember { MutableTransitionState(onboardingNeeded) }
+    onboardingShown.targetState = onboardingNeeded
     val onboardingVisible = onboardingShown.currentState || onboardingShown.targetState
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
@@ -1480,7 +1484,6 @@ private fun NoevxApp(
         TAB_SEARCH -> if (searchOpen) searchListState
         else if (moodGenreKey == null) exploreListState
         else detailListStates.getOrPut(moodGenreKey) { LazyListState() }
-        TAB_PODCASTS -> podcastsListState
         TAB_LIBRARY -> libraryListState
         else -> homeListState
     }
@@ -1533,10 +1536,6 @@ private fun NoevxApp(
         // Likewise for Library: a playlist created or a song liked since it
         // was last fetched is a change to exactly this page.
         if (currentFeed == MainViewModel.Feed.LIBRARY) viewModel.onLibraryShown()
-        if (selectedTab == TAB_PODCASTS) {
-            podcastViewModel.init(context)
-            podcastViewModel.open()
-        }
     }
 
     val currentPull = when (currentFeed) {
@@ -1660,10 +1659,9 @@ private fun NoevxApp(
     val sharedLinkLabel = stringResource(R.string.shared_link)
     val andaLabel = stringResource(R.string.anda)
     val podcastsLabel = stringResource(R.string.podcasts)
-    val tabs = remember(homeLabel, podcastsLabel, libraryLabel, searchLabel) {
+    val tabs = remember(homeLabel, libraryLabel, searchLabel) {
         listOf(
             BottomTab(homeLabel, NoevxIcons.Home),
-            BottomTab(podcastsLabel, NoevxIcons.TabPodcasts),
             BottomTab(libraryLabel, NoevxIcons.TabLibrary),
             BottomTab(searchLabel, NoevxIcons.TabSearch),
         )
@@ -4359,20 +4357,6 @@ private fun NoevxApp(
                             },
                             showHeroSlot = true,
                         )
-                        TAB_PODCASTS -> PodcastScreen(
-                            state = podcastHome,
-                            currentSongId = player.song?.videoId,
-                            isPlaying = player.isPlaying,
-                            topPadding = listPadding.calculateTopPadding(),
-                            bottomPadding = listPadding.calculateBottomPadding(),
-                            onRefresh = podcastViewModel::refresh,
-                            onRetry = podcastViewModel::retry,
-                            onOpenShow = podcastViewModel::openShow,
-                            onPlayEpisodes = playPodcastEpisodes,
-                            onPlayResume = playPodcastResume,
-                            onShowAllShelf = { shelf -> podcastShowAll = shelf },
-                            listState = podcastsListState,
-                        )
                         TAB_SEARCH -> if (searchOpen) SearchScreen(
                             query = query,
                             onQueryChange = viewModel::onQueryChange,
@@ -5424,6 +5408,7 @@ private fun NoevxApp(
             showSmbEditorState = showSmbEditorState,
             showSpeedDialSheetState = showSpeedDialSheetState,
             showSpotifyImportDialogState = showSpotifyImportDialogState,
+            showSpotifyLoginState = showSpotifyLoginState,
             showTranslationLanguageState = showTranslationLanguageState,
             showUpdateDialogState = showUpdateDialogState,
             showWebDavEditorState = showWebDavEditorState,
@@ -5810,9 +5795,8 @@ private object PlayerSheetShape : Shape {
 }
 
 private const val TAB_HOME = 0
-private const val TAB_PODCASTS = 1
-private const val TAB_LIBRARY = 2
-private const val TAB_SEARCH = 3
+private const val TAB_LIBRARY = 1
+private const val TAB_SEARCH = 2
 /** Anda diparkir (2026-12-16): kode tetap, tab hilang dari navbar. */
 
 /**
@@ -6183,6 +6167,7 @@ private fun BottomBars(
             hazeState = hazeState,
             onTabSelected = onTabSelected,
             artworkUrl = player.song?.thumbnailUrl,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -7073,6 +7058,7 @@ private fun DialogOverlays(
     showSmbEditorState: androidx.compose.runtime.MutableState<Boolean>,
     showSpeedDialSheetState: androidx.compose.runtime.MutableState<Boolean>,
     showSpotifyImportDialogState: androidx.compose.runtime.MutableState<Boolean>,
+    showSpotifyLoginState: androidx.compose.runtime.MutableState<Boolean>,
     showTranslationLanguageState: androidx.compose.runtime.MutableState<Boolean>,
     showUpdateDialogState: androidx.compose.runtime.MutableState<Boolean>,
     showWebDavEditorState: androidx.compose.runtime.MutableState<Boolean>,
@@ -7456,11 +7442,15 @@ AnimatedVisibility(
 ) {
     OnboardingScreen(
         signedIn = signedIn,
+        spotifySignedIn = AppSettings.spotifySpdcToken.collectAsStateWithLifecycle().value.isNotBlank(),
+        sourceOnly = onboardingComplete && !AppSettings.musicSourceChosen.collectAsStateWithLifecycle().value,
         initialName = remember {
             ListenTogether.nickname().ifBlank { account?.name.orEmpty() }
         },
         onNameChosen = ListenTogether::setNickname,
         onSignIn = { webSession = WebSessionMode.SIGN_IN },
+        onSpotifySignIn = { showSpotifyLoginState.value = true },
+        onSourceChosen = AppSettings::setMusicSource,
         onFinish = AppSettings::setOnboardingComplete,
     )
 }

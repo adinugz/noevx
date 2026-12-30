@@ -1335,6 +1335,14 @@
     <string name="onboarding_name_footer">Friends see this when you Listen Together. You can change it later in Settings.</string>
     <string name="onboarding_next">Next</string>
     <string name="onboarding_connect_title">Connect your YouTube account</string>
+    <string name="onboarding_source_title">Choose your music source</string>
+    <string name="onboarding_source_body">Pick where your home and search come from. You can change this later.</string>
+    <string name="onboarding_source_youtube">YouTube Music</string>
+    <string name="onboarding_source_spotify">Spotify</string>
+    <string name="onboarding_source_guest">Continue without signing in</string>
+    <string name="onboarding_spotify_title">Connect Spotify</string>
+    <string name="onboarding_spotify_sign_in">Sign in to Spotify</string>
+    <string name="onboarding_spotify_disclaimer">Use a backup account, not your main one. Spotify may suspend accounts used this way.</string>
     <string name="onboarding_connect_body">Bring your library, playlists and mixes with you, and start a Listen Together party with friends.</string>
     <string name="onboarding_sign_in_google">Sign in with Google</string>
     <string name="onboarding_skip_sign_in">Skip sign in</string>

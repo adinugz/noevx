@@ -322,18 +322,26 @@ fun FloatingBottomBar(
         MaterialTheme.colorScheme.onSurfaceVariant
     }
 
-    Row(
+    // Original bar, Podcast gone: Beranda + Pustaka keep their original
+    // slot width in one pill, Search keeps its own circle beside it, and
+    // the three together centre on screen.
+    BoxWithConstraints(
         modifier = modifier
             .windowInsetsPadding(floatingBarInsets)
             .padding(horizontal = BAR_GUTTER)
             .padding(bottom = 2.dp)
-            .fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .fillMaxWidth()
+            .height(BAR_HEIGHT),
     ) {
+        val slotWidth = (maxWidth - SEARCH_CIRCLE_SIZE - 8.dp - PILL_INSET * 2) / 3
+        val pillWidth = slotWidth * pillTabs.size + PILL_INSET * 2
+        val clusterInset = ((maxWidth - (pillWidth + 8.dp + SEARCH_CIRCLE_SIZE)) / 2)
+            .coerceAtLeast(0.dp)
         Box(
             modifier = Modifier
-                .weight(1f)
+                .align(Alignment.CenterStart)
+                .padding(start = clusterInset)
+                .width(pillWidth)
                 .height(BAR_HEIGHT)
                 .barSurface(pillShape, hazeState, reduceDynamicBlur, useGlass, container),
         ) {
@@ -353,6 +361,8 @@ fun FloatingBottomBar(
         // accent while it is the page on screen.
         Box(
             modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = clusterInset)
                 .size(SEARCH_CIRCLE_SIZE)
                 .barSurface(CircleShape, hazeState, reduceDynamicBlur, useGlass, container)
                 .background(

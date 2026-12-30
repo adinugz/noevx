@@ -63,6 +63,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -71,6 +72,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
@@ -665,18 +667,17 @@ private fun SharedTransitionScope.ExpandedBar(
             )
         }
 
-        // Full width, and the tab pill takes whatever the standalone tab leaves,
-        // so the expanded bar measures the same as the app's plain nav bar
-        // instead of shrinking to a narrow centred cluster. It also removes the
-        // overflow this row used to be able to hit: the pill is now given a
-        // width to divide rather than growing past the screen to fit its labels.
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(sizes.componentSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+        // Original bar, Podcast gone: two tabs at original slot width in
+        // one pill, Search circle beside it, cluster centred.
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp) // Explicit: intrinsic queries crash on SubcomposeLayout children (Coil artwork, catalog BoxWithConstraints)
+                .height(64.dp)
         ) {
+            val slotWidth = (maxWidth - 64.dp - 8.dp - 8.dp) / 3
+            val pillWidth = slotWidth * scope.tabs.size + 8.dp
+            val clusterInset = ((maxWidth - (pillWidth + 8.dp + 64.dp)) / 2)
+                .coerceAtLeast(0.dp)
             if (hasTabGroup) {
                 ExpandedTabs(
                     scope = scope,
@@ -687,7 +688,11 @@ private fun SharedTransitionScope.ExpandedBar(
                     elevations = elevations,
                     animatedVisibilityScope = animatedVisibilityScope,
                     tabBarContentModifier = tabBarContentModifier,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .padding(start = clusterInset)
+                        .width(pillWidth)
+                        .height(64.dp)
                 )
             }
 
@@ -700,8 +705,9 @@ private fun SharedTransitionScope.ExpandedBar(
                     animatedVisibilityScope = animatedVisibilityScope,
                     tabBarContentModifier = tabBarContentModifier,
                     modifier = Modifier
-                        .fillMaxHeight()
-                        .aspectRatio(1f)
+                        .align(Alignment.CenterEnd)
+                        .padding(end = clusterInset)
+                        .size(64.dp)
                 )
             }
         }

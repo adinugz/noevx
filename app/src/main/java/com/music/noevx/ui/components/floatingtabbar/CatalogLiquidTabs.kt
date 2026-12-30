@@ -115,6 +115,9 @@ internal val LocalLiquidBottomTabClickable =
 internal val LocalLiquidBottomTabScaleByIndex =
     staticCompositionLocalOf { { _: Int -> 1f } }
 
+internal val LocalCatalogSelectedIndex =
+    staticCompositionLocalOf { { -1 } }
+
 internal val LocalCatalogTabClick =
     staticCompositionLocalOf { { _: Int -> false } }
 
@@ -143,6 +146,7 @@ internal fun RowScope.CatalogLiquidBottomTab(
     val iconJump = LocalLiquidBottomTabIconJump.current
     val titleScale = LocalLiquidBottomTabTitleScale.current
     val catalogClick = LocalCatalogTabClick.current
+    val selectedIndex = LocalCatalogSelectedIndex.current
     val scaleByIndex = LocalLiquidBottomTabScaleByIndex.current
     val capsule = remember { RoundedCornerShape(percent = 50) }
     Column(
@@ -302,6 +306,7 @@ internal fun CatalogLiquidBottomTabs(
         }
 
         CompositionLocalProvider(
+            LocalCatalogSelectedIndex provides { currentIndex },
             LocalCatalogTabClick provides { index: Int ->
                 if (index == currentIndex) false else {
                     currentIndex = index
@@ -358,6 +363,7 @@ internal fun CatalogLiquidBottomTabs(
         }
 
         CompositionLocalProvider(
+            LocalCatalogSelectedIndex provides { currentIndex },
             LocalLiquidBottomTabScale provides {
                 lerp(1f, 1.2f, dampedDragAnimation.pressProgress)
             },
