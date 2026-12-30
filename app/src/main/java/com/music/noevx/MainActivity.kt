@@ -205,6 +205,7 @@ import coil3.compose.AsyncImage
 import com.music.noevx.ui.components.AccountProfileSelector
 import com.music.noevx.ui.components.SpotifyImportAlert
 import com.music.noevx.ui.screens.SettingsCategory
+import com.music.noevx.ui.screens.SpotifyPlayerTestScreen
 import com.music.noevx.ui.screens.WearOsScreen
 import com.music.noevx.ui.screens.AccountAndScrobblingScreen
 import com.music.noevx.ui.screens.EqualizerScreen
@@ -944,6 +945,7 @@ private fun NoevxApp(
 
     val onboardingComplete by AppSettings.onboardingComplete.collectAsStateWithLifecycle()
     val musicSourceChosen by AppSettings.musicSourceChosen.collectAsStateWithLifecycle()
+    val musicSource by AppSettings.musicSource.collectAsStateWithLifecycle()
     val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     val onboardingNeeded = !onboardingComplete || !musicSourceChosen
     // Held through the slide away as well, so the glyphs don't turn dark over
@@ -4170,7 +4172,14 @@ private fun NoevxApp(
                             contentPadding = listPadding,
                         )
                     } else when (key.removePrefix(TAB_KEY).toIntOrNull() ?: selectedTab) {
-                        TAB_HOME -> HomeScreen(
+                        TAB_HOME -> if (musicSource == "spotify") {
+                            SpotifyPlayerTestScreen(
+                                signedIn = spotifyToken.isNotBlank(),
+                                onSignIn = { showSpotifyLogin = true },
+                                onBeforePlay = { controller?.pause() },
+                                contentPadding = listPadding,
+                            )
+                        } else HomeScreen(
                             state = homeState,
                             listState = homeListState,
                             shelfStateFor = homeShelfStateFor,
